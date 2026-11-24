@@ -1743,7 +1743,8 @@ function sgsDesenhar(){
       <td><b>${s ? esc(s) : '<span style="color:var(--red)">Sem setor definido</span>'}</b></td>
       <td style="text-align:right">${cnt(l,'Crítico') || '—'}</td><td style="text-align:right">${cnt(l,'Expirado') || '—'}</td><td style="text-align:right">${cnt(l,'Alerta') || '—'}</td>
       <td style="text-align:right"><b>${l.length || '—'}</b></td>
-      <td style="text-align:right">${l.length && s ? `<button class="btn btn-sm" onclick="event.stopPropagation();sgsPdf(${JSON.stringify(s).replace(/"/g,'&quot;')})">PDF</button>` : ''}</td></tr>`; }).join('');
+      <td style="text-align:right;white-space:nowrap">${l.length && s ? `<button class="btn btn-sm" onclick="event.stopPropagation();sgsPdf(${JSON.stringify(s).replace(/"/g,'&quot;')})">PDF</button>
+        <button class="btn btn-sm" onclick="event.stopPropagation();sgsExcel(${JSON.stringify(s).replace(/"/g,'&quot;')})">Excel</button>` : ''}</td></tr>`; }).join('');
   // etapas que aparecem nos arquivos, para escolher o setor
   const et = {};
   for (const l of todas) { if (!l.etapa) continue; const n = sgsChaveEt(l); (et[n] ||= { nome:sgsNomeEt(l), qtd:0, ruins:0 }).qtd++; if (l.status) et[n].ruins++; }
@@ -1761,6 +1762,7 @@ function sgsDesenhar(){
     <div class="toolbar">
       ${esteiras.length > 1 ? `<select onchange="sgsEsteira=this.value;sgsDesenhar()" style="max-width:260px"><option value="">Todas as esteiras</option>${esteiras.map(e => `<option${e === sgsEsteira ? ' selected' : ''}>${esc(e)}</option>`).join('')}</select>` : ''}
       <span class="spacer"></span>
+      <button class="btn" ${ruins.length ? '' : 'disabled'} onclick="sgsExcel(null)">Excel de todos os setores</button>
       <button class="btn btn-primary" ${ruins.length ? '' : 'disabled'} onclick="sgsPdf(null)">Baixar o PDF de todos os setores</button>
     </div>
     <div class="tbl-wrap" style="margin-bottom:18px"><table><thead><tr><th>Setor</th><th style="text-align:right">Críticas</th><th style="text-align:right">Expiradas</th><th style="text-align:right">Em alerta</th><th style="text-align:right">Total</th><th></th></tr></thead><tbody>${linhasRes}</tbody></table></div>
@@ -1779,6 +1781,25 @@ function sgsDesenhar(){
       </div></details>`;
 }
 
+// Excel: um setor = um arquivo com uma aba; "todos" = um arquivo com uma aba por setor (mesma ordem e colunas do PDF)
+async function sgsExcel(setor){
+  const S = sgsPorSetor();
+  const lista = (setor === null ? SGS_SETORES.filter(s => S[s]?.length) : [setor]);
+  if (!lista.length) return toast('Nenhuma demanda crítica, expirada ou em alerta.');
+  try {
+    await carregarScript(LIB_XLSX);
+    const wb = XLSX.utils.book_new();
+    for (const s of lista) {
+      const linhas = sgsOrdenar(S[s]).map(l => ({ 'Processo': l.proc, 'Associação': l.assoc, 'Etapa': l.etapa, 'Status no SGS': l.status, 'Esteira': l.esteira || '', 'Data de cadastro': l.cadastro || '' }));
+      const ws = XLSX.utils.json_to_sheet(linhas);
+      ws['!cols'] = [{ wch:26 }, { wch:24 }, { wch:44 }, { wch:14 }, { wch:22 }, { wch:20 }];
+      if (linhas.length) ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s:{ r:0, c:0 }, e:{ r:linhas.length, c:5 } }) };
+      XLSX.utils.book_append_sheet(wb, ws, s.replace(/[\\/?*\[\]:]/g, '').slice(0, 31));
+    }
+    const dia = new Date().toLocaleDateString('pt-BR').replace(/\//g, '-');
+    XLSX.writeFile(wb, `RELATÓRIO SGS - ${setor === null ? 'TODOS OS SETORES' : setor.toUpperCase()}${sgsEsteira ? ' - ' + sgsEsteira.toUpperCase() : ''} - ${dia}.xlsx`);
+  } catch(e) { toast('Não consegui gerar o Excel: ' + e.message); }
+}
 async function sgsPdf(setor){
   const S = sgsPorSetor();
   const lista = (setor === null ? SGS_SETORES.filter(s => S[s]?.length) : [setor]);
