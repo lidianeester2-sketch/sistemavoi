@@ -1166,7 +1166,7 @@ const TITULOS = {
   relatorios:['Relatórios','Relatórios da Regulação, da APVS e da Cotação — mensal, trimestral e anual, prontos para exportar em PDF'],
   vencimentos:['Vencimentos','Filtre os orçamentos que vencem hoje, amanhã ou em qualquer outra data'],
   importar:['Importar planilha','Traga os processos abertos da planilha para o Sistema VOI'],
-  sgs:['Relatório SGS','Demandas críticas, expiradas e em alerta de cada setor, a partir dos eventos exportados do SGS'],
+  sgs:['Relatório SGS','Eventos de cada setor a partir do SGS: críticos, expirados, em alerta ou no prazo, como você escolher'],
   conferencia:['Conferência de etapas','Confere se os processos do sistema estão na aba certa da planilha de controle'],
 };
 function irPara(id){ abaAtual = id; filtroKpi = ''; grupoFoco = ''; montarAbas(); render(); toggleMenu(false); window.scrollTo(0,0); }
@@ -1703,7 +1703,8 @@ function sgsLer(wb){
     const ip = c('PROTOCOLO'), ie = c('ETAPA'), is = c('SLA'), io = c('ORGANIZACAO'), it = c('ESTEIRA'), ic = c('DATA DE CADASTRO');
     rows.slice(hi + 1).forEach((r, i) => {
       const p = cfLimpa(r[ip]); if (!p) return;
-      const st = SGS_STATUS.find(s => normTxt(s) === normTxt(r[is])) || '';
+      const bruto = cfLimpa(r[is]);
+      const st = SGS_STATUS.find(s => normTxt(s) === normTxt(bruto)) || (normTxt(bruto) === 'NO PRAZO' ? 'No prazo' : (bruto && bruto !== '-' ? bruto : 'Sem SLA'));
       out.push({ proc:p, etapa:cfLimpa(r[ie]), status:st, assoc: io >= 0 ? cfLimpa(r[io]) : '', esteira: it >= 0 ? cfLimpa(r[it]) : '', cadastro: ic >= 0 ? cfLimpa(r[ic]) : '', ordem: out.length });
     });
   }
@@ -1711,16 +1712,32 @@ function sgsLer(wb){
   return out;
 }
 
-// Todas as demandas (sem repetir protocolo) e só as Críticas/Expiradas/Alerta
+// Filtro de status (o que entra na tela, no PDF e no Excel)
+const sgsRuim = l => ['Crítico','Expirado','Alerta'].includes(l.status);
+const SGS_FILTROS = [
+  ['todos', 'Todos', () => true],
+  ['ce', 'Apenas crítico/expirado', l => ['Crítico','Expirado'].includes(l.status)],
+  ['cea', 'Crítico/expirado e em alerta', sgsRuim],
+  ['a', 'Apenas em alerta', l => l.status === 'Alerta'],
+  ['np', 'Apenas no prazo', l => l.status === 'No prazo'],
+];
+let sgsFiltro = (() => { try { const f = localStorage.getItem('voi_sgs_filtro'); return SGS_FILTROS.some(x => x[0] === f) ? f : 'cea'; } catch(e) { return 'cea'; } })();
+const sgsFiltroAtual = () => SGS_FILTROS.find(x => x[0] === sgsFiltro) || SGS_FILTROS[2];
+function sgsMudarFiltro(f){ sgsFiltro = f; sgsVer = null; try { localStorage.setItem('voi_sgs_filtro', f); } catch(e) {} sgsDesenhar(); }
+// Todos os eventos (sem repetir protocolo); "ruins" = os que passam no filtro escolhido e na esteira
 function sgsDemandas(){
   const vistos = new Set(), todas = [];
   for (const a of sgsArq) for (const l of (a.linhas || [])) { const k = cfChave(l.proc); if (vistos.has(k)) continue; vistos.add(k); todas.push(l); }
-  return { todas, ruins: todas.filter(l => l.status && (!sgsEsteira || l.esteira === sgsEsteira)) };
+  const naEsteira = todas.filter(l => !sgsEsteira || l.esteira === sgsEsteira), f = sgsFiltroAtual()[2];
+  return { todas, naEsteira, ruins: naEsteira.filter(f) };
 }
-// Ordem do relatório: Crítico e Expirado primeiro, depois Alerta; dentro de cada bloco, por etapa
+// Ordem do relatório: Crítico e Expirado primeiro, depois Alerta, depois No prazo; dentro de cada bloco, por etapa
+const SGS_RANK = { 'Crítico':0, 'Expirado':0, 'Alerta':1, 'No prazo':2 };
 function sgsOrdenar(lista){
-  return [...lista].sort((a, b) => ((a.status === 'Alerta') - (b.status === 'Alerta')) || a.etapa.localeCompare(b.etapa, 'pt-BR') || a.ordem - b.ordem);
+  return [...lista].sort((a, b) => ((SGS_RANK[a.status] ?? 3) - (SGS_RANK[b.status] ?? 3)) || a.etapa.localeCompare(b.etapa, 'pt-BR') || a.ordem - b.ordem);
 }
+// sufixo do nome do arquivo quando o filtro não é o padrão
+const sgsSufixoFiltro = () => sgsFiltro === 'cea' ? '' : ' - ' + sgsFiltroAtual()[1].toUpperCase().replace(/\//g, ' E ');
 function sgsPorSetor(){
   const { ruins } = sgsDemandas(), S = {};
   for (const l of ruins) { const s = sgsSetorDe(l); if (s === '—') continue; (S[s || ''] ||= []).push(l); }
@@ -1732,31 +1749,39 @@ function sgsDesenhar(){
   fe.innerHTML = sgsArq.map((a, i) => `<span class="badge ${a.linhas ? 'b-blue' : 'b-red'}" style="font-size:12px;padding:5px 10px">${esc(a.nome)} · ${a.linhas ? `${a.linhas.length} eventos` : 'não é a exportação de eventos do SGS'}
     <button class="btn btn-sm" style="padding:0 6px;margin-left:4px" onclick="event.preventDefault();sgsRemover(${i})" aria-label="Remover ${esc(a.nome)}">×</button></span>`).join('');
   const res = document.getElementById('sgs-res');
-  const { todas, ruins } = sgsDemandas();
+  const { todas, naEsteira, ruins } = sgsDemandas();
   if (!todas.length) { res.innerHTML = ''; return; }
   const esteiras = [...new Set(todas.map(l => l.esteira).filter(Boolean))].sort();
   if (sgsEsteira && !esteiras.includes(sgsEsteira)) sgsEsteira = '';
   const S = sgsPorSetor(), cnt = (l, s) => l.filter(x => x.status === s).length;
   const setores = [...SGS_SETORES, ...(S[''] ? [''] : [])];
+  const fAtual = sgsFiltroAtual()[2];
+  const colsSt = [['Crítico','Críticas'],['Expirado','Expiradas'],['Alerta','Em alerta'],['No prazo','No prazo']].filter(([st]) => fAtual({ status:st }));
+  const temOutros = sgsFiltro === 'todos' && naEsteira.some(l => SGS_RANK[l.status] == null);
+  const nOutros = l => l.filter(x => SGS_RANK[x.status] == null).length;
   const linhasRes = setores.map(s => { const l = S[s] || [];
     return `<tr style="cursor:${l.length ? 'pointer' : 'default'}${sgsVer === s ? ';background:var(--brand-50,#eef6f3)' : ''}" ${l.length ? `onclick="sgsVer=${JSON.stringify(s).replace(/"/g,'&quot;')};sgsDesenhar()"` : ''}>
       <td><b>${s ? esc(s) : '<span style="color:var(--red)">Sem setor definido</span>'}</b></td>
-      <td style="text-align:right">${cnt(l,'Crítico') || '—'}</td><td style="text-align:right">${cnt(l,'Expirado') || '—'}</td><td style="text-align:right">${cnt(l,'Alerta') || '—'}</td>
+      ${colsSt.map(([st]) => `<td style="text-align:right">${cnt(l, st) || '—'}</td>`).join('')}${temOutros ? `<td style="text-align:right">${nOutros(l) || '—'}</td>` : ''}
       <td style="text-align:right"><b>${l.length || '—'}</b></td>
       <td style="text-align:right;white-space:nowrap">${l.length && s ? `<button class="btn btn-sm" onclick="event.stopPropagation();sgsPdf(${JSON.stringify(s).replace(/"/g,'&quot;')})">PDF</button>
         <button class="btn btn-sm" onclick="event.stopPropagation();sgsExcel(${JSON.stringify(s).replace(/"/g,'&quot;')})">Excel</button>` : ''}</td></tr>`; }).join('');
   // etapas que aparecem nos arquivos, para escolher o setor
   const et = {};
-  for (const l of todas) { if (!l.etapa) continue; const n = sgsChaveEt(l); (et[n] ||= { nome:sgsNomeEt(l), qtd:0, ruins:0 }).qtd++; if (l.status) et[n].ruins++; }
+  for (const l of todas) { if (!l.etapa) continue; const n = sgsChaveEt(l); (et[n] ||= { nome:sgsNomeEt(l), qtd:0, ruins:0 }).qtd++; if (sgsRuim(l)) et[n].ruins++; }
   const listaEt = Object.entries(et).sort((a, b) => (!sgsSetorK(b[0])) - (!sgsSetorK(a[0])) || a[1].nome.localeCompare(b[1].nome, 'pt-BR'));
   const semSetor = listaEt.filter(([n]) => !sgsSetorK(n));
   const ver = sgsVer !== null && S[sgsVer] ? sgsOrdenar(S[sgsVer]) : null;
   res.innerHTML = `
     <div class="kpis">
-      <div class="kpi k-red"><div class="n">${cnt(ruins,'Crítico')}</div><div class="l">críticas</div></div>
-      <div class="kpi k-orange"><div class="n">${cnt(ruins,'Expirado')}</div><div class="l">expiradas</div></div>
-      <div class="kpi k-blue"><div class="n">${cnt(ruins,'Alerta')}</div><div class="l">em alerta</div></div>
-      <div class="kpi"><div class="n">${todas.length}</div><div class="l">eventos nos arquivos</div></div>
+      <div class="kpi k-red"><div class="n">${cnt(naEsteira,'Crítico')}</div><div class="l">críticas</div></div>
+      <div class="kpi k-orange"><div class="n">${cnt(naEsteira,'Expirado')}</div><div class="l">expiradas</div></div>
+      <div class="kpi k-blue"><div class="n">${cnt(naEsteira,'Alerta')}</div><div class="l">em alerta</div></div>
+      <div class="kpi k-green"><div class="n">${cnt(naEsteira,'No prazo')}</div><div class="l">no prazo</div></div>
+      <div class="kpi"><div class="n">${naEsteira.length}</div><div class="l">eventos${sgsEsteira ? ' nesta esteira' : ' nos arquivos'}</div></div>
+    </div>
+    <div class="chips" style="margin-bottom:12px" role="group" aria-label="Quais eventos mostrar">
+      ${SGS_FILTROS.map(([k, t, f]) => `<button class="chip ${sgsFiltro === k ? 'on' : ''}" style="padding-left:12px" onclick="sgsMudarFiltro('${k}')">${t} <small>${naEsteira.filter(f).length}</small></button>`).join('')}
     </div>
     ${semSetor.some(([, e]) => e.ruins) ? `<div class="aviso" style="margin-bottom:12px"><b>⚠ ${semSetor.length} etapa(s) sem setor.</b> Escolha o setor delas em “Setor de cada etapa”, mais abaixo, para entrarem no relatório.</div>` : ''}
     <div class="toolbar">
@@ -1765,10 +1790,10 @@ function sgsDesenhar(){
       <button class="btn" ${ruins.length ? '' : 'disabled'} onclick="sgsExcel(null)">Excel de todos os setores</button>
       <button class="btn btn-primary" ${ruins.length ? '' : 'disabled'} onclick="sgsPdf(null)">Baixar o PDF de todos os setores</button>
     </div>
-    <div class="tbl-wrap" style="margin-bottom:18px"><table><thead><tr><th>Setor</th><th style="text-align:right">Críticas</th><th style="text-align:right">Expiradas</th><th style="text-align:right">Em alerta</th><th style="text-align:right">Total</th><th></th></tr></thead><tbody>${linhasRes}</tbody></table></div>
-    ${ver ? `<div class="toolbar"><span class="small"><b>${sgsVer ? esc(sgsVer) : 'Sem setor definido'}</b> · ${ver.length} demanda(s)</span><span class="spacer"></span><button class="btn btn-sm" onclick="sgsVer=null;sgsDesenhar()">Fechar</button></div>
+    <div class="tbl-wrap" style="margin-bottom:18px"><table><thead><tr><th>Setor</th>${colsSt.map(([, t]) => `<th style="text-align:right">${t}</th>`).join('')}${temOutros ? '<th style="text-align:right">Sem SLA / outros</th>' : ''}<th style="text-align:right">Total</th><th></th></tr></thead><tbody>${linhasRes}</tbody></table></div>
+    ${ver ? `<div class="toolbar"><span class="small"><b>${sgsVer ? esc(sgsVer) : 'Sem setor definido'}</b> · ${ver.length} evento(s) · ${esc(sgsFiltroAtual()[1].toLowerCase())}</span><span class="spacer"></span><button class="btn btn-sm" onclick="sgsVer=null;sgsDesenhar()">Fechar</button></div>
       <div class="tbl-wrap" style="margin-bottom:18px"><table><thead><tr><th>Processo</th><th>Associação</th><th>Etapa</th><th>Status no SGS</th></tr></thead><tbody>
-      ${ver.map(l => `<tr style="cursor:default"><td><b>${esc(l.proc)}</b></td><td>${esc(l.assoc)}</td><td>${esc(l.etapa)}</td><td><span class="badge ${l.status === 'Crítico' ? 'b-red' : l.status === 'Expirado' ? 'b-orange' : 'b-blue'}">${l.status}</span></td></tr>`).join('')}
+      ${ver.map(l => `<tr style="cursor:default"><td><b>${esc(l.proc)}</b></td><td>${esc(l.assoc)}</td><td>${esc(l.etapa)}</td><td><span class="badge ${l.status === 'Crítico' ? 'b-red' : l.status === 'Expirado' ? 'b-orange' : l.status === 'Alerta' ? 'b-blue' : l.status === 'No prazo' ? 'b-green' : ''}">${esc(l.status)}</span></td></tr>`).join('')}
       </tbody></table></div>` : '<p class="small" style="margin-top:-8px">Clique num setor para ver a lista.</p>'}
     <details class="panel" ${semSetor.some(([, e]) => e.ruins) ? 'open' : ''}><summary class="panel-title" style="cursor:pointer">Setor de cada etapa</summary>
       <p class="small">A escolha fica guardada no VOI e vale para os próximos relatórios. “Não entra” deixa a etapa fora de todos os relatórios.</p>
@@ -1785,7 +1810,7 @@ function sgsDesenhar(){
 async function sgsExcel(setor){
   const S = sgsPorSetor();
   const lista = (setor === null ? SGS_SETORES.filter(s => S[s]?.length) : [setor]);
-  if (!lista.length) return toast('Nenhuma demanda crítica, expirada ou em alerta.');
+  if (!lista.length) return toast('Nenhum evento neste filtro.');
   try {
     await carregarScript(LIB_XLSX);
     const wb = XLSX.utils.book_new();
@@ -1797,13 +1822,13 @@ async function sgsExcel(setor){
       XLSX.utils.book_append_sheet(wb, ws, s.replace(/[\\/?*\[\]:]/g, '').slice(0, 31));
     }
     const dia = new Date().toLocaleDateString('pt-BR').replace(/\//g, '-');
-    XLSX.writeFile(wb, `RELATÓRIO SGS - ${setor === null ? 'TODOS OS SETORES' : setor.toUpperCase()}${sgsEsteira ? ' - ' + sgsEsteira.toUpperCase() : ''} - ${dia}.xlsx`);
+    XLSX.writeFile(wb, `RELATÓRIO SGS - ${setor === null ? 'TODOS OS SETORES' : setor.toUpperCase()}${sgsEsteira ? ' - ' + sgsEsteira.toUpperCase() : ''}${sgsSufixoFiltro()} - ${dia}.xlsx`);
   } catch(e) { toast('Não consegui gerar o Excel: ' + e.message); }
 }
 async function sgsPdf(setor){
   const S = sgsPorSetor();
   const lista = (setor === null ? SGS_SETORES.filter(s => S[s]?.length) : [setor]);
-  if (!lista.length) return toast('Nenhuma demanda crítica, expirada ou em alerta.');
+  if (!lista.length) return toast('Nenhum evento neste filtro.');
   try {
     await carregarScript(LIB_JSPDF); await carregarScript(LIB_AUTOTABLE);
     const { jsPDF } = window.jspdf, doc = new jsPDF({ unit:'pt', format:'a4' });
@@ -1820,15 +1845,15 @@ async function sgsPdf(setor){
         styles:{ font:'helvetica', fontSize:8, textColor:TXT, lineColor:LINHA, lineWidth:0.5, cellPadding:{ top:3, bottom:3, left:4, right:4 } },
         headStyles:{ fillColor:VERDE, textColor:[255,255,255], fontStyle:'bold', halign:'center', lineColor:[255,255,255] },
         columnStyles:{ 0:{ cellWidth:150 }, 1:{ cellWidth:110 }, 3:{ cellWidth:80 } },
-        didParseCell: h => { if (h.section === 'body' && h.column.index === 3) { const c = { 'Crítico':[185,28,28], 'Expirado':[180,83,9] }[h.cell.raw]; if (c) { h.cell.styles.textColor = c; h.cell.styles.fontStyle = 'bold'; } } },
+        didParseCell: h => { if (h.section === 'body' && h.column.index === 3) { const c = { 'Crítico':[185,28,28], 'Expirado':[180,83,9], 'No prazo':[21,128,61] }[h.cell.raw]; if (c) { h.cell.styles.textColor = c; h.cell.styles.fontStyle = 'bold'; } } },
       });
     });
     const n = doc.getNumberOfPages();
     for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(140, 148, 145);
-      doc.text(`Demandas críticas, expiradas e em alerta no SGS · gerado em ${agora}`, M, H - 16);
+      doc.text(`Eventos do SGS · ${sgsFiltroAtual()[1].toLowerCase()} · gerado em ${agora}`, M, H - 16);
       doc.text(`Página ${i} de ${n}`, W - M, H - 16, { align:'right' }); }
     const dia = new Date().toLocaleDateString('pt-BR').replace(/\//g, '-');
-    baixarArquivo(`RELATÓRIO SGS - ${setor === null ? 'TODOS OS SETORES' : setor.toUpperCase()} - ${dia}.pdf`, doc.output('blob'));
+    baixarArquivo(`RELATÓRIO SGS - ${setor === null ? 'TODOS OS SETORES' : setor.toUpperCase()}${sgsEsteira ? ' - ' + sgsEsteira.toUpperCase() : ''}${sgsSufixoFiltro()} - ${dia}.pdf`, doc.output('blob'));
   } catch(e) { toast('Não consegui gerar o PDF: ' + e.message); }
 }
 
