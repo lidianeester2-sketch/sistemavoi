@@ -984,7 +984,7 @@ async function iniciar(){
   if (eu.e_auditor) eu.e_gestor = true;   // revisor tem os mesmos poderes do gestor no dia a dia
   document.getElementById('login').classList.add('hidden');
   document.getElementById('app').classList.remove('hidden');
-  const papeis = [eu.e_gestor&&'gestor', eu.e_supervisor&&'supervisor', eu.e_regulador&&(eu.e_regulador_apvs?'regulador APVS':'regulador'), eu.e_editor&&'edição', eu.e_auditor&&'revisor', eu.e_auditor_apvs&&'revisor APVS', eu.e_cotador&&(eu.e_cotador_apvs?'cotador APVS':'cotador'), eu.e_comunicacao&&'comunicação', eu.e_supervisor_analise&&'supervisor da análise', eu.e_analista&&'analista'].filter(Boolean);
+  const papeis = [eu.e_gestor&&'gestor', eu.e_supervisor&&'supervisor', eu.e_regulador&&(eu.e_regulador_apvs?'regulador APVS':'regulador'), eu.e_editor&&'edição', eu.e_auditor&&'revisor', eu.e_auditor_apvs&&'revisor APVS', eu.e_cotador&&(eu.e_cotador_apvs?'cotador APVS':'cotador'), eu.e_comunicacao&&'comunicação', eu.e_supervisor_comunicacao&&'supervisor da comunicação', eu.e_supervisor_analise&&'supervisor da análise', eu.e_analista&&'analista'].filter(Boolean);
   document.getElementById('who-name').textContent = eu.nome;
   eu.papeisTxt = papeis.join(' · ') || 'sem papel';
   document.getElementById('who-role').textContent = eu.papeisTxt;
@@ -1071,7 +1071,8 @@ function renderTv(){
 function abasDisponiveis(){
   const a = [];
   if (eu.e_regulador) a.push(['meus','Meus processos','briefcase']);
-  if (eu.e_comunicacao) a.push(['cadastro','Cadastro de processos','doc']);
+  if (eu.e_comunicacao) a.push(['com-minhas','Minhas comunicações','inbox']);
+  if (eu.e_supervisor_comunicacao || eu.e_gestor || eu.e_supervisor) a.push(['comunicacao','Comunicação','inbox']);
   if (eu.e_regulador) a.push(['fila','Fila','inbox']);
   if (eu.e_gestor || eu.e_supervisor) a.push(['regulacao','Regulação','inbox']);
   if (eu.e_cotador) a.push(['cot-meus','Minhas cotações','briefcase']);
@@ -1094,12 +1095,13 @@ function abasDisponiveis(){
   if (eu.gestorReal) a.push(['relatorios','Relatórios','doc']);
   if (eu.e_gestor) a.push(['conferencia','Conferência de etapas','shield']);   // gestor e revisor
   if (eu.gestorReal) a.push(['sgs','Relatório SGS','doc']);
+  if (eu.gestorReal) a.push(['importar-demandas','Importar demandas','upload']);
   if (eu.e_auditor_apvs || eu.e_gestor || eu.e_supervisor) a.push(['apvs-painel','Painel APVS','chart','APVS']);
   if (eu.e_auditor_apvs || eu.e_gestor) a.push(['apvs','Revisão APVS','shield','APVS']);
   if (!temMenu && eu.e_auditor_apvs) a.push(['vencimentos','Vencimentos','calendar','APVS']);
   // Gestor: Painel Associações, Vencimentos, Relatórios e Banco de dados ficam no grupo "Painel do Gestor"
   if (eu.gestorReal) {
-    const ids = ['assoc-painel','vencimentos','relatorios','sgs','conferencia','banco'];
+    const ids = ['importar-demandas','assoc-painel','vencimentos','relatorios','sgs','conferencia','banco'];
     const grupo = ids.map(id => a.find(x => x[0] === id && !x[3])).filter(Boolean).map(x => [x[0], x[1], x[2], 'Painel do Gestor']);
     for (const x of grupo) a.splice(a.findIndex(y => y[0] === x[0] && !y[3]), 1);
     const iSec = a.findIndex(x => x[3]);
@@ -1151,6 +1153,9 @@ const TITULOS = {
   cotacao:['Cotação','Cotações e planilhas: o que está esperando, com quem está e o que já foi feito hoje'],
   'cot-meus':['Minhas cotações','As cotações e planilhas que estão com você, da mais urgente para a menos urgente'],
   cadastro:['Cadastro de processos',''],
+  'com-minhas':['Minhas comunicações','Processos liberados pela revisão que você precisa comunicar — os mais antigos primeiro'],
+  comunicacao:['Comunicação','O que falta comunicar, com quem está, o que já foi comunicado e quem comunicou mais'],
+  'importar-demandas':['Importar demandas','Traga do relatório de tarefas do SGS os processos que chegaram — o prazo conta da data do Recebimento orçamento'],
   apvs:['Revisão APVS','Esteira própria da APVS: fila, reguladores e revisão'],
   'apvs-painel':['Painel APVS','Meta de 150 processos e R$ 30 mil de redução por mês, com o relatório diário'],
   associacoes:['Associações e SLA','Prazo de cada associação em dias úteis e cadastro de novas associações'],
@@ -1209,12 +1214,22 @@ async function carregar(){
     .limit(2000);
   if (error) { toast('Erro ao carregar: ' + error.message); return; }
   processos = data || [];
-  await Promise.all([carregarDemandas(), carregarAnalises()]);
+  await Promise.all([carregarDemandas(), carregarAnalises(), carregarComAntigos(desde)]);
   render();
   if (alertaVistos !== null) conferirChegadas();
   conferirMudancas();
   if (alertaTimer) conferirPrazos();
   if (abaAtual === 'geral') carregarProdutividade();
+}
+
+// Comunicação: o que ainda falta comunicar fica na tela mesmo depois dos 31 dias
+let comFalta = false;
+async function carregarComAntigos(desde){
+  const { data, error } = await sb.from('processos').select('*, associacoes(nome)').eq('comunicacao_status', 'a_comunicar').lt('liberado_em', desde).limit(1000);
+  if (error) { comFalta = /comunicacao_status|column/i.test(error.message); return; }
+  comFalta = false;
+  const ja = new Set(processos.map(p => p.id));
+  for (const p of data || []) if (!ja.has(p.id)) processos.push(p);
 }
 
 // ─── RENDER ───────────────────────────────────────────────────────
@@ -1239,6 +1254,11 @@ function render(){
   contar('meus', processos.filter(p => p.regulador_id === eu.id && (['em_regulacao','devolvido'].includes(p.status) || (p.status === 'pendente' && pendDaRegulacao(p)))).length);
   contar('analise', analises.filter(a => a.status === 'em_revisao').length);
   contar('ana-minhas', analises.filter(a => a.analista_id === eu.id && ['com_analista','devolvida'].includes(a.status)).length);
+  contar('com-minhas', processos.filter(p => p.comunicacao_status === 'a_comunicar' && (p.comunicador_id === eu.id || !p.comunicador_id)).length);
+  contar('comunicacao', processos.filter(p => p.comunicacao_status === 'a_comunicar' && !p.comunicador_id).length);
+  if (abaAtual === 'com-minhas') v.innerHTML = viewComMinhas();
+  if (abaAtual === 'comunicacao') v.innerHTML = viewComSup();
+  if (abaAtual === 'importar-demandas' && !document.getElementById('imp-sgs-box')) { v.innerHTML = viewImportarSgs(); carregarSiglas().then(() => { impSgsAnalisar(); }); }
   if (abaAtual === 'ana-minhas') v.innerHTML = viewAnaMinhas();
   if (abaAtual === 'analise') v.innerHTML = viewAnaSup();
   if (abaAtual === 'meus') v.innerHTML = viewMeus();
@@ -1267,6 +1287,358 @@ function render(){
   if (abaAtual === 'reiniciar' && !document.getElementById('rz-conf')) v.innerHTML = viewReiniciar();
   if (abaAtual === 'apvs') v.innerHTML = viewApvs();
   if (abaAtual === 'apvs-painel' && !document.getElementById('apvs-painel')) { v.innerHTML = '<div id="apvs-painel"><div class="empty">Carregando…</div></div>'; carregarPainelApvs(); }
+}
+
+// ─── COMUNICAÇÃO (revisão libera → comunicação comunica) ──────────────────────
+let filtroComunicador = '', comMes = null, comMesCarregando = false;
+const supCom = () => !!(eu && (eu.e_supervisor_comunicacao || eu.gestorReal));
+const souComunicador = () => !!(eu && eu.e_comunicacao);
+const comunicadores = () => perfis.filter(p => p.e_comunicacao && p.ativo).sort((a, b) => a.nome.localeCompare(b.nome));
+const eHojeSP = iso => iso && diaSP(new Date(iso)) === diaSP(new Date());
+const ordLib = (a, b) => new Date(a.liberado_em || a.comunicacao_desde || 0) - new Date(b.liberado_em || b.comunicacao_desde || 0);
+function lerUltimoComunicador(){ try { return localStorage.getItem('voi_ult_comunicador') || ''; } catch(e) { return ''; } }
+// Campo "Comunicar por" da revisão (só aparece com o fase_comunicacao_sgs.sql rodado)
+function campoComunicarPor(id){
+  if (comFalta) return '';
+  const ult = lerUltimoComunicador();
+  return `<div class="field"><label for="${id}">Comunicar por <span class="small">(se liberar · sem escolher, vai para a fila geral da comunicação)</span></label>
+    <select id="${id}"><option value="">Fila geral da comunicação</option>${comunicadores().map(p => `<option value="${p.id}" ${p.id === ult ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></div>`;
+}
+// Depois de liberar: direciona para a pessoa escolhida
+async function direcionarAposLiberar(id, campoId){
+  const el = document.getElementById(campoId); if (!el) return;
+  const para = el.value;
+  try { localStorage.setItem('voi_ult_comunicador', para); } catch(e) {}
+  if (!para) return;
+  const { error } = await sb.rpc('comunicacao_direcionar', { p_id:id, p_para:para });
+  if (error) toast('Liberado, mas não consegui direcionar para a comunicação: ' + error.message);
+}
+
+function cardCom(p, opts = {}){
+  const st = p.comunicacao_status === 'comunicado' ? '<span class="badge b-green">Comunicado</span>' : '<span class="badge b-blue">A comunicar</span>';
+  const dono = p.comunicador_id ? nomePerfil(p.comunicador_id) : 'fila geral';
+  return `<div class="card compact" onclick="abrirDetalhe(${p.id})">
+    <div class="row" style="justify-content:space-between"><span class="proto">${esc(p.protocolo)}</span>${p.placa ? `<span class="placa">${esc(p.placa)}</span>` : ''}</div>
+    <div class="row">${st}<span class="badge">${esc(p.tipo)}</span></div>
+    <div class="meta"><span>${esc(nomeAssoc(p))}</span>${p.veiculo ? `<span>· ${esc(p.veiculo)}</span>` : ''}</div>
+    <div class="meta"><span>Liberado: <b>${p.liberado_em ? fmtD(p.liberado_em) : '—'}</b>${p.comunicacao_status === 'a_comunicar' && p.liberado_em ? ` · ${haQuanto(p.liberado_em)}` : ''}</span></div>
+    <div class="meta"><span>Revisor: <b>${esc(nomePerfil(p.auditor_id))}</b></span>${opts.mostrarDono ? `<span>· Comunicação: <b>${esc(dono)}</b></span>` : ''}</div>
+    ${p.comunicacao_status === 'comunicado' ? `<div class="meta"><span>Comunicado ${fmtD(p.comunicado_em)}${!opts.mostrarDono ? '' : ' por ' + esc(nomePerfil(p.comunicador_id))}</span></div>` : ''}
+    ${p.comunicacao_nota ? `<div class="meta"><span>💬 ${esc(p.comunicacao_nota)}</span></div>` : ''}
+    ${opts.acoes ? `<div class="card-actions" onclick="event.stopPropagation()">${opts.acoes(p)}</div>` : ''}
+  </div>`;
+}
+function acoesCom(p){
+  const sup = supCom(), meu = p.comunicador_id === eu.id, livre = !p.comunicador_id;
+  if (p.comunicacao_status === 'a_comunicar') {
+    const dir = sup ? `<button class="btn btn-sm" onclick="abrirDirecionarCom(${p.id})">${livre ? 'Direcionar' : 'Trocar pessoa'}</button>` : '';
+    if (meu) return `<button class="btn btn-sm btn-brand" onclick="abrirComunicado(${p.id})">Marcar como comunicado</button>` + menuMais(dir);
+    if (livre && souComunicador()) return `<button class="btn btn-sm btn-brand" onclick="assumirCom(${p.id})">Vou comunicar</button>` + menuMais(`<button class="btn btn-sm" onclick="abrirComunicado(${p.id})">Marcar como comunicado</button>${dir}`);
+    if (sup) return dir.replace('btn btn-sm', 'btn btn-sm btn-brand') + menuMais(`<button class="btn btn-sm" onclick="abrirComunicado(${p.id})">Marcar como comunicado</button>`);
+    return '';
+  }
+  if (p.comunicacao_status === 'comunicado' && sup) return menuMais(`<button class="btn btn-sm" onclick="abrirVoltarCom(${p.id})">Voltar para comunicar</button>`);
+  return '';
+}
+function avisoComFalta(){ return comFalta ? '<div class="aviso">Falta rodar o <b>fase_comunicacao_sgs.sql</b> no Supabase para usar a esteira da comunicação.</div>' : ''; }
+
+// Comunicador: o que está com ele + fila geral
+function viewComMinhas(){
+  const aCom = processos.filter(p => p.comunicacao_status === 'a_comunicar');
+  const por = {
+    'com-meus': aCom.filter(p => p.comunicador_id === eu.id).sort(ordLib),
+    'com-fila': aCom.filter(p => !p.comunicador_id).sort(ordLib),
+    'com-feitos': processos.filter(p => p.comunicacao_status === 'comunicado' && p.comunicador_id === eu.id && eHojeSP(p.comunicado_em)).sort((a, b) => new Date(b.comunicado_em) - new Date(a.comunicado_em)),
+  };
+  const cols = [['com-meus','Comigo','orange-s','Direcionados para você — comunique e marque'],['com-fila','Fila geral','border','Ninguém pegou ainda'],['com-feitos','Comunicados hoje','green','Feitos por você hoje']];
+  const kpis = cols.map(([g, t, c]) => `<button class="kpi ${{ 'orange-s':'k-orange', green:'k-green' }[c] || ''} ${por[g].length ? '' : 'zero'} ${grupoFoco === g ? 'sel' : ''}" onclick="irColuna('${g}')"><div class="n">${por[g].length}</div><div class="l">${t}</div></button>`).join('');
+  const tudo = por['com-meus'].length + por['com-fila'].length + por['com-feitos'].length;
+  return `${avisoComFalta()}<div class="toolbar"><span class="small"><span class="txt-atualiza">${textoAtualiza()}</span> · os mais antigos primeiro</span></div>
+    <div class="kpis faixa">${kpis}</div>
+    ${tudo ? quadro(cols, por, { card: cardCom, acoes: acoesCom }) : '<div class="empty">Nada para comunicar agora. Quando a revisão liberar um processo, ele aparece aqui.</div>'}`;
+}
+
+// Supervisor da comunicação: visão geral
+async function carregarComMes(){
+  if (comMesCarregando) return; comMesCarregando = true;
+  const mes = diaSP(new Date()).slice(0, 7), ini = new Date(`${mes}-01T00:00:00-03:00`).toISOString();
+  try {
+    const { data, error } = await sb.from('processos').select('id,comunicador_id,liberado_em,comunicacao_desde,comunicado_em').eq('comunicacao_status', 'comunicado').gte('comunicado_em', ini).limit(5000);
+    comMes = { mes, quando: Date.now(), linhas: error ? [] : (data || []) };
+  } finally { comMesCarregando = false; if (abaAtual === 'comunicacao') render(); }
+}
+function viewComSup(){
+  const mes = diaSP(new Date()).slice(0, 7);
+  if (!comFalta && (!comMes || comMes.mes !== mes || Date.now() - comMes.quando > 60000)) setTimeout(carregarComMes, 0);
+  const aCom = processos.filter(p => p.comunicacao_status === 'a_comunicar');
+  const feitosHoje = processos.filter(p => p.comunicacao_status === 'comunicado' && eHojeSP(p.comunicado_em));
+  const lista = l => filtroComunicador ? l.filter(p => p.comunicador_id === filtroComunicador) : l;
+  const por = {
+    'com-fila': filtroComunicador ? [] : aCom.filter(p => !p.comunicador_id).sort(ordLib),
+    'com-dir': lista(aCom.filter(p => p.comunicador_id)).sort(ordLib),
+    'com-feitos': lista(feitosHoje).sort((a, b) => new Date(b.comunicado_em) - new Date(a.comunicado_em)),
+  };
+  const cols = [['com-fila','Fila geral','orange-s','Sem responsável — direcione ou espere alguém pegar'],['com-dir','Com a comunicação','blue','Direcionados, aguardando comunicar'],['com-feitos','Comunicados hoje','green','']];
+  const M = comMes?.linhas || [];
+  const tempo = p => horasUteisJS(p.liberado_em || p.comunicacao_desde, p.comunicado_em);
+  const media = l => { const t = l.map(tempo).filter(h => h >= 0); return t.length ? t.reduce((s, x) => s + x, 0) / t.length : null; };
+  const pessoas = comunicadores().map(c => { const pend = aCom.filter(p => p.comunicador_id === c.id).length, hoje = feitosHoje.filter(p => p.comunicador_id === c.id).length;
+    return [c.id, c.nome, `${pend} a comunicar · ${hoje} hoje`, '']; });
+  const ranking = comunicadores().map(c => { const l = M.filter(p => p.comunicador_id === c.id);
+    return { nome:c.nome, mes:l.length, hoje:feitosHoje.filter(p => p.comunicador_id === c.id).length, pend:aCom.filter(p => p.comunicador_id === c.id).length, media:media(l) }; })
+    .sort((a, b) => b.mes - a.mes);
+  const mediaGeral = media(M);
+  return `${avisoComFalta()}<div class="toolbar"><span class="small spacer"><span class="txt-atualiza">${textoAtualiza()}</span> · clique numa pessoa para ver só o que está com ela</span></div>
+    ${stripHoje([
+      [aCom.length, 'A comunicar'],
+      [aCom.filter(p => !p.comunicador_id).length, 'Na fila geral', "irColuna('com-fila')"],
+      [feitosHoje.length, 'Comunicados hoje', "irColuna('com-feitos')"],
+      [M.length, 'Comunicados no mês'],
+      [mediaGeral != null ? fmtHoras(mediaGeral) : '—', 'Tempo médio até comunicar (mês)'],
+    ])}
+    ${pessoas.length ? chipsPessoas(pessoas, filtroComunicador, 'filtroComunicador') : '<div class="aviso">Ninguém com o papel <b>Comunicação</b>. Marque em Definições → Equipe.</div>'}
+    ${quadro(cols, por, { card: cardCom, acoes: acoesCom, mostrarDono: true })}
+    <div class="panel" style="margin-top:18px"><div class="panel-title">Quem comunicou mais — ${MESES[+mes.slice(5) - 1].toLowerCase()}</div>
+      <div class="tbl-wrap" style="box-shadow:none;border:1px solid var(--border);margin-top:8px"><table><thead><tr><th>#</th><th>Pessoa</th><th style="text-align:right">Comunicados no mês</th><th style="text-align:right">Hoje</th><th style="text-align:right">A comunicar agora</th><th style="text-align:right">Tempo médio</th></tr></thead><tbody>
+      ${ranking.map((r, i) => `<tr style="cursor:default"><td>${i + 1}º</td><td><b>${esc(r.nome)}</b></td><td style="text-align:right">${r.mes}</td><td style="text-align:right">${r.hoje}</td><td style="text-align:right">${r.pend}</td><td style="text-align:right">${r.media != null ? fmtHoras(r.media) : '—'}</td></tr>`).join('') || '<tr><td colspan="6" class="small">—</td></tr>'}
+      </tbody></table></div>
+      <div class="small" style="margin-top:6px">Tempo médio = horas úteis entre a liberação na revisão e a marcação de comunicado.</div></div>`;
+}
+
+// Janelas
+async function rpcCom(fn, args, ok, errId){
+  const { error } = await sb.rpc(fn, args);
+  if (error) { const m = /could not find the function|schema cache/i.test(error.message) ? 'Falta rodar o fase_comunicacao_sgs.sql no Supabase.' : error.message;
+    const el = errId && document.getElementById(errId); if (el) el.textContent = m; else toast(m); return false; }
+  toast(ok); fecharModal(); comMes = null; await carregar(); return true;
+}
+function abrirComunicado(id){
+  const p = processos.find(x => x.id === id); if (!p) return;
+  modal(`<h3>Marcar como comunicado</h3><div class="sub">${esc(p.protocolo)} · ${esc(nomeAssoc(p))}</div>
+    <div class="field"><label for="cm-nota">Nota <span class="small">(opcional)</span></label><textarea id="cm-nota" placeholder="Ex.: comunicado por e-mail ao associado"></textarea></div>
+    <div class="err" id="cm-err"></div>
+    <div class="modal-actions"><button class="btn fx-fechar" onclick="fecharModal()">Cancelar</button><button class="btn btn-primary" onclick="rpcCom('comunicacao_concluir',{p_id:${id},p_nota:document.getElementById('cm-nota').value},'Comunicado ✓','cm-err')">Marcar como comunicado</button></div>`);
+}
+function assumirCom(id){ rpcCom('comunicacao_assumir', { p_id:id }, 'Está com você agora'); }
+function abrirDirecionarCom(id){
+  const p = processos.find(x => x.id === id); if (!p) return;
+  modal(`<h3>Direcionar para a comunicação</h3><div class="sub">${esc(p.protocolo)} · hoje: ${p.comunicador_id ? esc(nomePerfil(p.comunicador_id)) : 'fila geral'}</div>
+    <div class="field"><label for="dc-para">Quem vai comunicar</label><select id="dc-para"><option value="">Fila geral da comunicação</option>${comunicadores().map(c => `<option value="${c.id}" ${c.id === p.comunicador_id ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></div>
+    <div class="err" id="dc-err"></div>
+    <div class="modal-actions"><button class="btn fx-fechar" onclick="fecharModal()">Cancelar</button><button class="btn btn-primary" onclick="rpcCom('comunicacao_direcionar',{p_id:${id},p_para:document.getElementById('dc-para').value||null},'Direcionado ✓','dc-err')">Salvar</button></div>`);
+}
+function abrirVoltarCom(id){
+  const p = processos.find(x => x.id === id); if (!p) return;
+  modal(`<h3>Voltar para comunicar</h3><div class="sub">${esc(p.protocolo)} — volta para ${p.comunicador_id ? esc(nomePerfil(p.comunicador_id)) : 'a fila geral'} como "a comunicar".</div>
+    <div class="field"><label for="vc-mot">Motivo <span class="small">(opcional)</span></label><input id="vc-mot" placeholder="Ex.: associado não recebeu" /></div>
+    <div class="err" id="vc-err"></div>
+    <div class="modal-actions"><button class="btn fx-fechar" onclick="fecharModal()">Cancelar</button><button class="btn btn-primary" onclick="rpcCom('comunicacao_voltar',{p_id:${id},p_motivo:document.getElementById('vc-mot').value},'Voltou para comunicar','vc-err')">Voltar</button></div>`);
+}
+// botão na ficha
+function acaoComFicha(p){
+  if (p.comunicacao_status !== 'a_comunicar') return '';
+  if (p.comunicador_id === eu.id || (!p.comunicador_id && souComunicador()) || supCom()) return `<button class="btn btn-primary" onclick="fecharModal();abrirComunicado(${p.id})">Marcar como comunicado</button>`;
+  return '';
+}
+
+// ─── IMPORTAR DEMANDAS DO SGS (gestor) ──────────────────────────────────────
+// Lê o relatório de tarefas do SGS (etapas Cotação/regulação e Orç. complementar). A data da tarefa
+// "Recebimento orçamento" vira a chegada do processo no VOI, e o prazo é contado a partir dela.
+let impSgsArq = [], impSgsRes = null, siglasMapa = null, sgsSemData = null;
+const SIGLAS_PADRAO = { MO:'MOBILI', APVS:'APVS', AV:'ASVIC', GR:'GRAM', MM:'MOVIMENTO', PB:'PROTEBEM', MV:'MOOVE', LE:'LIKE', CV:'CARVIG', SI:'SICAR', SG:'SYGMA', PV:'PROVION', PM:'PROMISE', AP:'APROBENS', VP:'AUTO VIP' };
+const siglaDe = proto => { const k = String(proto || '').replace(/\s+/g, '').toUpperCase(); const m = k.match(/\d([A-Z]+)$/); return m ? m[1] : 'MO'; };   // sem letras no fim = Mobili
+function assocDaSigla(sigla){
+  if (siglasMapa && siglasMapa[sigla]) return associacoes.find(a => a.id === +siglasMapa[sigla]) || null;
+  return SIGLAS_PADRAO[sigla] ? acharAssociacao(SIGLAS_PADRAO[sigla]) : null;
+}
+function tipoDaEtapa(etapa){
+  const n = normTxt(etapa);
+  if (n.includes('COMPLEMENTAR')) return 'COMPLEMENTO';
+  if (n.startsWith('COTACAO') || n.includes('REGULACAO')) return 'ORÇ. INICIAL';
+  return null;
+}
+async function carregarSiglas(){
+  if (siglasMapa) return;
+  siglasMapa = {};
+  try { const { data } = await sb.from('configuracoes').select('chave,valor').in('chave', ['siglas_associacoes','sgs_sem_data']);
+    for (const r of data || []) { if (r.chave === 'siglas_associacoes') siglasMapa = JSON.parse(r.valor) || {}; if (r.chave === 'sgs_sem_data') sgsSemData = JSON.parse(r.valor); } } catch(e) {}
+}
+async function salvarSigla(sigla, id){
+  siglasMapa[sigla] = id ? +id : undefined; if (!id) delete siglasMapa[sigla];
+  const { error } = await sb.from('configuracoes').upsert({ chave:'siglas_associacoes', valor: JSON.stringify(siglasMapa) });
+  if (error) return toast('Não consegui guardar: ' + error.message);
+  toast(`${sigla} = ${id ? assocNomeId(+id) : 'padrão'} ✓`); await impSgsAnalisar();
+}
+
+function viewImportarSgs(){
+  return `<div id="imp-sgs-box">
+    <div class="panel">
+      <p class="panel-title">Suba o relatório de tarefas do SGS</p>
+      <p class="small" style="margin-top:0">Pode ser mais de um arquivo (Cotação/regulação e Orç. complementar). O VOI usa a data da tarefa <b>Recebimento orçamento</b> como chegada do processo e calcula o prazo a partir dela.
+        Processos que já estão no VOI não entram de novo.</p>
+      <label for="imp-sgs-input" style="display:flex;flex-direction:column;align-items:center;gap:8px;padding:22px;border:2px dashed var(--border);border-radius:var(--radius);cursor:pointer;text-align:center"
+        ondragover="event.preventDefault();this.style.borderColor='var(--brand)'" ondragleave="this.style.borderColor=''"
+        ondrop="event.preventDefault();this.style.borderColor='';impSgsAdicionar(Array.from(event.dataTransfer.files))">
+        <b>Arraste os arquivos aqui</b><span class="small">.xlsx, .xls ou .csv</span><span class="btn">Escolher arquivos</span></label>
+      <input id="imp-sgs-input" type="file" multiple accept=".xlsx,.xls,.csv" class="hidden" onchange="const f=Array.from(this.files);this.value='';impSgsAdicionar(f)">
+      <div id="imp-sgs-files" class="row" style="margin-top:12px"></div>
+    </div>
+    <div id="imp-sgs-res"></div>
+  </div>`;
+}
+async function impSgsAdicionar(lista){
+  if (!lista.length) return;
+  try { await carregarScript(LIB_XLSX); } catch(e) { return toast('Não consegui carregar o leitor de planilhas: ' + e.message); }
+  await carregarSiglas();
+  for (const f of lista) {
+    let linhas = null;
+    try { linhas = impSgsLer(XLSX.read(await f.arrayBuffer(), { type:'array' })); } catch(e) {}
+    impSgsArq = impSgsArq.filter(a => a.nome !== f.name); impSgsArq.push({ nome:f.name, linhas });
+  }
+  await impSgsAnalisar();
+}
+function impSgsRemover(i){ impSgsArq.splice(i, 1); impSgsAnalisar(); }
+function impSgsLer(wb){
+  const out = [];
+  for (const n of wb.SheetNames) {
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[n], { header:1, raw:false, defval:'' });
+    const hi = rows.findIndex(r => ['PROTOCOLO','ETAPA','TAREFA'].every(k => r.some(c => normTxt(c) === k)));
+    if (hi < 0) continue;
+    const h = rows[hi].map(normTxt), c = k => h.indexOf(k);
+    const I = { id:c('ID'), data:c('DATA'), org:c('ORGANIZACAO'), etapa:c('ETAPA'), proto:c('PROTOCOLO'), placa:c('PLACA'), evento:c('TIPO DE EVENTO'),
+      tarefa:c('TAREFA'), status:c('STATUS'), resp:c('RESPOSTA'), dresp:c('DATA DA RESPOSTA'), quem:c('RESPONDENTE') };
+    const v = (r, k) => I[k] >= 0 ? cfLimpa(r[I[k]]) : '';
+    for (const r of rows.slice(hi + 1)) { const p = v(r, 'proto'); if (!p) continue;
+      out.push({ proto:p.toUpperCase(), id:v(r,'id'), data:v(r,'data'), org:v(r,'org'), etapa:v(r,'etapa'), placa:v(r,'placa'), evento:v(r,'evento'),
+        tarefa:v(r,'tarefa'), status:v(r,'status'), resp:v(r,'resp'), dresp:v(r,'dresp'), quem:v(r,'quem') }); }
+  }
+  if (!out.length) throw new Error('formato');
+  return out;
+}
+const ehRecebimento = t => { const n = normTxt(t); return n.includes('RECEBIMENTO') && n.includes('ORCAMENTO'); };
+async function impSgsAnalisar(){
+  const fe = document.getElementById('imp-sgs-files');
+  if (fe) fe.innerHTML = impSgsArq.map((a, i) => `<span class="badge ${a.linhas ? 'b-blue' : 'b-red'}" style="font-size:12px;padding:5px 10px">${esc(a.nome)} · ${a.linhas ? `${new Set(a.linhas.map(l => l.proto)).size} processos` : 'não é o relatório de tarefas do SGS'}
+    <button class="btn btn-sm" style="padding:0 6px;margin-left:4px" onclick="event.preventDefault();impSgsRemover(${i})" aria-label="Remover ${esc(a.nome)}">×</button></span>`).join('');
+  const linhas = impSgsArq.flatMap(a => a.linhas || []);
+  if (!linhas.length) { impSgsRes = null; return impSgsDesenhar(); }
+  // um item por processo + tipo (inicial / complemento)
+  const G = {};
+  for (const l of linhas) {
+    const tipo = tipoDaEtapa(l.etapa), k = cfChave(l.proto) + '|' + (tipo || l.etapa);
+    const g = G[k] ||= { proto:l.proto, chave:cfChave(l.proto), etapa:l.etapa, tipo, placa:l.placa, evento:l.evento, org:l.org, data:l.data, receb:null, recebTxt:'', recebPor:'', recebResp:'' };
+    if (ehRecebimento(l.tarefa) && normTxt(l.status).startsWith('CONCLU') && l.resp && l.resp !== '-') {
+      if (!g.recebResp || l.dresp > g.recebResp) { g.recebTxt = l.resp; g.receb = lerDataPlanilha(l.resp); g.recebPor = l.quem; g.recebResp = l.dresp; }
+    }
+  }
+  const itens = Object.values(G);
+  // o que já está no VOI (qualquer situação)
+  const noVoi = {};
+  const variantes = [...new Set(itens.flatMap(i => [i.proto, i.proto.replace(/\s+/g, ' '), i.proto.replace(/MO$/, '')]))];
+  for (let i = 0; i < variantes.length; i += 100) {
+    const { data, error } = await sb.from('processos').select('id,protocolo,tipo,chegada_em,regulador_id,status').in('protocolo', variantes.slice(i, i + 100));
+    if (error) { toast('Não consegui consultar o VOI: ' + error.message); return; }
+    for (const p of data || []) (noVoi[cfChave(p.protocolo)] ||= []).push(p);
+  }
+  for (const it of itens) {
+    it.assoc = (it.org && it.org !== '-' && acharAssociacao(it.org)) || assocDaSigla(siglaDe(it.proto));
+    it.sigla = siglaDe(it.proto);
+    const ex = noVoi[it.chave] || [];
+    if (!it.tipo) it.sit = 'outra';
+    else if (it.tipo !== 'COMPLEMENTO' && ex.some(p => p.tipo !== 'COMPLEMENTO')) { it.sit = 'ja'; it.existente = ex.find(p => p.tipo !== 'COMPLEMENTO'); }
+    else if (it.tipo === 'COMPLEMENTO' && it.receb && it.receb !== 'invalida' && ex.some(p => p.tipo === 'COMPLEMENTO' && Math.abs(new Date(p.chegada_em) - new Date(it.receb)) < 61000)) it.sit = 'ja';
+    else if (!it.receb) it.sit = 'semdata';
+    else if (it.receb === 'invalida') it.sit = 'invalida';
+    else if (!it.assoc) it.sit = 'semassoc';
+    else {
+      it.sit = 'pronto';
+      if (it.tipo === 'COMPLEMENTO') { const ini = ex.filter(p => p.tipo !== 'COMPLEMENTO' && p.regulador_id).sort((a, b) => b.id - a.id)[0]; it.regulador = ini?.regulador_id || null; }
+    }
+  }
+  impSgsRes = { itens, quando: new Date().toISOString() };
+  // guarda a lista "sem data" para o gestor ver depois (Visão geral e esta tela)
+  const sem = itens.filter(i => i.sit === 'semdata').map(i => ({ p:i.proto, e:i.etapa, a:i.assoc?.nome || i.org || i.sigla, d:i.data }));
+  sgsSemData = { em: impSgsRes.quando, por: eu.nome, lista: sem };
+  sb.from('configuracoes').upsert({ chave:'sgs_sem_data', valor: JSON.stringify(sgsSemData) }).then(() => {});
+  impSgsDesenhar();
+}
+function impSgsDesenhar(){
+  const res = document.getElementById('imp-sgs-res'); if (!res) return;
+  if (!impSgsRes) {
+    res.innerHTML = sgsSemData?.lista?.length ? `<div class="panel"><div class="panel-title">Sem data de recebimento — última importação</div>
+      <div class="small" style="margin:4px 0 10px">${fmtDT(sgsSemData.em)} por ${esc(sgsSemData.por || '—')} · ${sgsSemData.lista.length} processo(s). Suba o relatório de novo para atualizar.</div>
+      ${tabelaSemData(sgsSemData.lista.map(x => ({ proto:x.p, etapa:x.e, assocNome:x.a, data:x.d })))}</div>` : '';
+    return;
+  }
+  const I = impSgsRes.itens, by = s => I.filter(i => i.sit === s);
+  const prontos = by('pronto'), sem = by('semdata'), ja = by('ja'), sa = by('semassoc'), inv = by('invalida'), outra = by('outra');
+  const siglasSem = [...new Set(sa.map(i => i.sigla))];
+  res.innerHTML = `
+    <div class="kpis">
+      <div class="kpi k-green"><div class="n">${prontos.length}</div><div class="l">prontos para importar</div></div>
+      <div class="kpi k-orange"><div class="n">${sem.length}</div><div class="l">sem data de recebimento</div></div>
+      <div class="kpi"><div class="n">${ja.length}</div><div class="l">já estão no VOI</div></div>
+      <div class="kpi k-red"><div class="n">${sa.length + inv.length}</div><div class="l">precisam de ajuste</div></div>
+    </div>
+    ${comFalta ? '<div class="aviso">Falta rodar o <b>fase_comunicacao_sgs.sql</b> no Supabase antes de importar.</div>' : ''}
+    <div class="panel"><div class="row" style="justify-content:space-between"><div class="panel-title">Prontos para importar</div>
+      <button class="btn btn-primary" id="imp-sgs-ok" ${prontos.length && !comFalta ? '' : 'disabled'} onclick="impSgsExecutar()">Importar ${prontos.length} demanda(s)</button></div>
+      <div class="small" style="margin:4px 0 10px">Entram na <b>Fila</b> com a chegada = data do Recebimento orçamento; o prazo é calculado pelo SLA da associação. Complemento entra direto com o regulador do orçamento inicial, quando ele está no VOI.</div>
+      ${prontos.length ? `<div class="tbl-wrap" style="box-shadow:none;border:1px solid var(--border)"><table><thead><tr><th>Processo</th><th>Associação</th><th>Tipo</th><th>Placa</th><th>Evento</th><th>Recebido em</th><th>Entra com</th></tr></thead><tbody>
+        ${prontos.map(i => `<tr style="cursor:default"><td><b>${esc(i.proto)}</b></td><td>${esc(i.assoc.nome)}</td><td>${esc(i.tipo)}</td><td>${esc(i.placa || '—')}</td><td>${esc(i.evento || '—')}</td><td>${fmtDT(i.receb)}</td><td>${i.regulador ? esc(nomePerfil(i.regulador)) : 'Fila'}</td></tr>`).join('')}
+      </tbody></table></div>` : '<div class="small">Nada novo para importar.</div>'}</div>
+    <div class="panel"><div class="row" style="justify-content:space-between"><div class="panel-title">Sem data de recebimento (${sem.length})</div>
+      ${sem.length ? '<button class="btn btn-sm" onclick="impSgsCopiarSemData()">Copiar lista</button>' : ''}</div>
+      <div class="small" style="margin:4px 0 10px">Peça para a comunicação responder a tarefa <b>Recebimento orçamento</b> no SGS. Depois, suba o relatório de novo.</div>
+      ${sem.length ? tabelaSemData(sem.map(i => ({ proto:i.proto, etapa:i.etapa, assocNome:i.assoc?.nome || i.sigla, data:i.data }))) : '<div class="small">Todos têm data. ✓</div>'}</div>
+    ${sa.length ? `<div class="panel"><div class="panel-title">Associação não identificada (${sa.length})</div>
+      <div class="small" style="margin:4px 0 10px">O relatório não traz a associação; o VOI usa as letras do fim do protocolo. Diga de qual associação é cada sigla (fica guardado):</div>
+      <div style="display:grid;grid-template-columns:auto 1fr;gap:8px 14px;align-items:center;max-width:520px">
+      ${siglasSem.map(sg => `<b>${esc(sg)}</b><select onchange="salvarSigla('${esc(sg)}', this.value)"><option value="">Escolha a associação</option>${associacoes.filter(a => a.ativo !== false).map(a => `<option value="${a.id}">${esc(a.nome)}</option>`).join('')}</select>`).join('')}
+      </div><div class="small" style="margin-top:8px">${sa.map(i => esc(i.proto)).join(' · ')}</div></div>` : ''}
+    ${inv.length ? `<div class="panel"><div class="panel-title">Data de recebimento inválida (${inv.length})</div>
+      <div class="small">${inv.map(i => `${esc(i.proto)}: “${esc(i.recebTxt)}”`).join('<br>')}</div></div>` : ''}
+    ${ja.length || outra.length ? `<details class="panel"><summary class="panel-title" style="cursor:pointer">Já estão no VOI (${ja.length})${outra.length ? ` · outras etapas ignoradas (${outra.length})` : ''}</summary>
+      <div class="small" style="margin-top:8px">${ja.map(i => `${esc(i.proto)} <span class="small">(${esc(i.tipo)}${i.existente ? ' · ' + esc(STATUS_LABEL[i.existente.status] || i.existente.status) : ''})</span>`).join(' · ') || '—'}</div>
+      ${outra.length ? `<div class="small" style="margin-top:8px">Outras etapas: ${outra.map(i => `${esc(i.proto)} (${esc(i.etapa)})`).join(' · ')}</div>` : ''}</details>` : ''}`;
+}
+function tabelaSemData(lista){
+  const dias = d => { const t = lerDataPlanilha(d); if (!t || t === 'invalida') return ''; const n = Math.floor((Date.now() - new Date(t)) / 86400000); return n <= 0 ? 'hoje' : `há ${n} dia${n > 1 ? 's' : ''}`; };
+  return `<div class="tbl-wrap" style="box-shadow:none;border:1px solid var(--border)"><table><thead><tr><th>Processo</th><th>Associação</th><th>Etapa</th><th>No SGS desde</th></tr></thead><tbody>
+    ${lista.map(i => `<tr style="cursor:default"><td><b>${esc(i.proto)}</b></td><td>${esc(i.assocNome || '—')}</td><td>${esc(i.etapa)}</td><td>${esc(i.data || '—')} <span class="small">${dias(i.data)}</span></td></tr>`).join('')}
+  </tbody></table></div>`;
+}
+function impSgsCopiarSemData(){
+  const sem = (impSgsRes?.itens || []).filter(i => i.sit === 'semdata');
+  const txt = `Processos sem a tarefa "Recebimento orçamento" respondida no SGS (${sem.length}):\n` + sem.map(i => `• ${i.proto} — ${i.assoc?.nome || i.sigla} — ${i.etapa}`).join('\n');
+  const reserva = () => { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast('Lista copiada'); } catch(e) { toast('Não consegui copiar'); } ta.remove(); };
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(txt).then(() => toast('Lista copiada')).catch(reserva); else reserva();
+}
+async function impSgsExecutar(){
+  const lista = (impSgsRes?.itens || []).filter(i => i.sit === 'pronto');
+  if (!lista.length || !confirm(`Importar ${lista.length} demanda(s) do SGS?`)) return;
+  const btn = document.getElementById('imp-sgs-ok'); btn.disabled = true;
+  let feitos = 0; const falhas = [];
+  for (const i of lista) {
+    btn.textContent = `Importando… ${feitos}/${lista.length}`;
+    const { error } = await sb.from('processos').insert({
+      protocolo:i.proto, associacao_id:i.assoc.id, tipo:i.tipo, placa:i.placa && i.placa !== '-' ? i.placa : null, veiculo:null, prioridade:false,
+      observacao:`Importado do SGS${i.evento && i.evento !== '-' ? ' · Evento: ' + i.evento : ''}${i.recebPor && i.recebPor !== '-' ? ' · Recebimento registrado por ' + i.recebPor : ''}`,
+      status:'fila', regulador_id:i.regulador || null, chegada_em:i.receb, origem:'sgs',
+    });
+    if (error) falhas.push(`${i.proto}: ${explicarErroImport(error.message)}`); else feitos++;
+  }
+  await carregar();
+  toast(`${feitos} demanda(s) importada(s) ✓`);
+  await impSgsAnalisar();
+  if (falhas.length) document.getElementById('imp-sgs-res')?.insertAdjacentHTML('afterbegin', `<div class="aviso" style="margin-bottom:12px"><b>⚠ ${falhas.length} não entraram:</b><br>${falhas.map(esc).join('<br>')}</div>`);
+}
+// Aviso na Visão geral: processos do SGS sem data de recebimento
+function avisoSgsSemData(){
+  if (!eu.gestorReal) return '';
+  if (siglasMapa === null) { setTimeout(async () => { await carregarSiglas(); if (abaAtual === 'geral') render(); }, 0); return ''; }
+  const n = sgsSemData?.lista?.length || 0;
+  return n ? `<div class="aviso" style="margin-bottom:14px">⚠ <b>${n} processo(s) do SGS sem data de recebimento</b> (última importação ${fmtDT(sgsSemData.em)}). <button class="btn btn-sm" onclick="irPara('importar-demandas')">Ver lista</button></div>` : '';
 }
 
 // ─── ANÁLISE (supervisor distribui → analista analisa → supervisor revisa) ─────
@@ -2694,7 +3066,7 @@ function viewCotacaoLista(filtro){
   andamento.sort(ordCot);
   const vazio = !prior.length && !planilhar.length && !aguard.length && !regCot.length;
   return `<div class="toolbar"><span class="small spacer">${prior.length + planilhar.length + aguard.length} esperando um cotador</span>
-      ${(eu.e_gestor||eu.e_comunicacao)?'<button class="btn btn-primary" onclick="abrirNovo()">+ Novo processo</button>':''}</div>
+      ${eu.e_gestor?'<button class="btn btn-primary" onclick="abrirNovo()">+ Novo processo</button>':''}</div>
     ${blocoCot('🚨 Prioridade — a regulação já foi finalizada', prior, 'b-red', 'O regulador já finalizou e enviou para a frente; a cotação precisa ser feita agora.')}
     ${blocoCot('Para planilhar — o regulador já cotou', planilhar, 'b-yellow')}
     ${blocoCot('Aguardando cotador', aguard, '')}
@@ -2942,6 +3314,7 @@ ${p.cotador_id ? `<div class="field cot-erro"><label>Teve erro na cotação? <sp
       <label><input type="radio" name="ce-erro" value="sim" onchange="document.getElementById('ce-box').classList.remove('hidden')"> Sim</label></div>
       <div id="ce-box" class="hidden" style="margin-top:8px"><input id="ce-desc" placeholder="O que estava errado na cotação?" /></div></div>` : ''}
     <div class="field"><label for="ap-obs">Observação</label><textarea id="ap-obs"></textarea></div>
+    ${campoComunicarPor('ap-com')}
     <div class="err" id="ap-err"></div>
     <div class="decisoes">
       <button class="btn btn-green" onclick="salvarApvs(${id},'liberado')">✓ Liberar</button>
@@ -2980,7 +3353,8 @@ async function salvarApvs(id, decisao){
     p_observacao:document.getElementById('ap-obs').value.trim() || null, ...erroCotacaoForm(),
   });
   if (error) { err.textContent = error.message; document.querySelectorAll('.decisoes button').forEach(b => b.disabled = false); return; }
-  fecharModal(); toast(decisao === 'devolvido' ? 'Devolvido ao regulador' : 'Liberado ✓'); carregar();
+  if (decisao !== 'devolvido') await direcionarAposLiberar(id, 'ap-com');
+  fecharModal(); toast(decisao === 'devolvido' ? 'Devolvido ao regulador' : 'Liberado ✓ — foi para a comunicação'); carregar();
 }
 
 // ─── APVS: PAINEL E RELATÓRIO DIÁRIO ──────────────────────────────
@@ -3173,6 +3547,7 @@ async function verificarBanco(){
     ['fase_alertas_chegada.sql', 'associacoes', 'alerta_chegada'],
     ['fase_devolucoes_backup.sql', 'processos', 'cotacao_devolvida_vezes'],
     ['fase_analise.sql', 'analises', 'id'],
+    ['fase_comunicacao_sgs.sql', 'processos', 'comunicacao_status'],
   ];
   const faltam = [];
   for (const [arq, tab, col] of testes) {
@@ -3535,7 +3910,8 @@ const PAPEIS = [
   ['e_auditor_apvs','Revisor APVS','Vê todos os processos da APVS e faz a revisão da esteira APVS'],
   ['e_cotador','Cotador','Vê a fila de cotação das outras associações, assume cotações e planilhas'],
   ['e_cotador_apvs','Cotador APVS','Foco na APVS: cota primeiro a APVS e, se quiser, também as outras associações'],
-  ['e_comunicacao','Comunicação','Cadastra os processos recebidos e acompanha em que etapa estão'],
+  ['e_comunicacao','Comunicação','Comunica os processos liberados pela revisão: os que foram direcionados a ele e os da fila geral'],
+  ['e_supervisor_comunicacao','Supervisor da comunicação','Vê a visão geral da comunicação, direciona os processos e acompanha quem comunicou mais'],
   ['e_supervisor_analise','Supervisor da análise','Cadastra e distribui as análises, revisa, libera ou devolve ao analista'],
   ['e_analista','Analista','Faz as análises que o supervisor distribui e envia para a revisão'],
 ];
@@ -3586,7 +3962,7 @@ async function alternarPapel(id, k){
   if (k === 'e_cotador_apvs' && novo && !p.e_cotador) mud.e_cotador = true;
   if (k === 'e_cotador' && !novo && p.e_cotador_apvs) mud.e_cotador_apvs = false;
   const { error } = await sb.from('perfis').update(mud).eq('id', id);
-  if (error) return toast(/e_regulador_apvs/.test(error.message) ? 'Falta rodar o fase_reguladores_apvs.sql no Supabase.' : /e_cotador_apvs/.test(error.message) ? 'Falta rodar o fase_cotadores_apvs.sql no Supabase.' : /e_analista|e_supervisor_analise/.test(error.message) ? 'Falta rodar o fase_analise.sql no Supabase.' : error.message);
+  if (error) return toast(/e_regulador_apvs/.test(error.message) ? 'Falta rodar o fase_reguladores_apvs.sql no Supabase.' : /e_cotador_apvs/.test(error.message) ? 'Falta rodar o fase_cotadores_apvs.sql no Supabase.' : /e_analista|e_supervisor_analise/.test(error.message) ? 'Falta rodar o fase_analise.sql no Supabase.' : /e_supervisor_comunicacao/.test(error.message) ? 'Falta rodar o fase_comunicacao_sgs.sql no Supabase.' : error.message);
   Object.assign(p, mud); toast(`${p.nome}: ${PAPEIS.find(x=>x[0]===k)[1]} ${novo?'ligado':'desligado'}`); render();
 }
 function abrirNovoColaborador(){
@@ -3615,7 +3991,7 @@ async function criarColaborador(){
     p_regulador:ck('e_regulador'), p_editor:ck('e_editor'), p_auditor:ck('e_auditor'), p_gestor:ck('e_gestor'), p_supervisor:ck('e_supervisor'),
   });
   if (error) { err.textContent = error.message; document.getElementById('nc-ok').disabled = false; return; }
-  const extras = Object.fromEntries(['e_auditor_apvs','e_cotador','e_comunicacao','e_regulador_apvs','e_cotador_apvs','e_analista','e_supervisor_analise'].filter(ck).map(k => [k, true]));
+  const extras = Object.fromEntries(['e_auditor_apvs','e_cotador','e_comunicacao','e_supervisor_comunicacao','e_regulador_apvs','e_cotador_apvs','e_analista','e_supervisor_analise'].filter(ck).map(k => [k, true]));
   if (extras.e_cotador_apvs && !extras.e_cotador) { err.textContent = 'Cotador APVS precisa estar marcado também como Cotador.'; document.getElementById('nc-ok').disabled = false; return; }
   if (extras.e_regulador_apvs && !ck('e_regulador')) { err.textContent = 'Regulador APVS precisa estar marcado também como Regulador.'; document.getElementById('nc-ok').disabled = false; return; }
   if (Object.keys(extras).length) { await recarregarPerfis(); const np = perfis.find(x => (x.email||'') === `${user}@${DOMINIO_LOGIN}`); if (np) await sb.from('perfis').update(extras).eq('id', np.id); }
@@ -5707,6 +6083,7 @@ ${p.cotador_id ? `<div class="field cot-erro"><label>Teve erro na cotação? <sp
       <label><input type="radio" name="ce-erro" value="sim" onchange="document.getElementById('ce-box').classList.remove('hidden')"> Sim</label></div>
       <div id="ce-box" class="hidden" style="margin-top:8px"><input id="ce-desc" placeholder="O que estava errado na cotação?" /></div></div>` : ''}
     <div class="field"><label for="a-obs">Observação importante</label><textarea id="a-obs"></textarea></div>
+    ${campoComunicarPor('a-com')}
     <div class="err" id="a-err"></div>
     <div class="decisoes">
       <button class="btn btn-green" onclick="salvarAuditoria(${id},'liberado')">✓ Liberar</button>
@@ -5738,7 +6115,8 @@ async function salvarAuditoria(id, decisao){
     p_porte:porte || null, p_observacao:document.getElementById('a-obs').value.trim() || null, ...erroCotacaoForm(),
   });
   if (error) { err.textContent = error.message; document.querySelectorAll('.decisoes button').forEach(b => b.disabled = false); return; }
-  fecharModal(); toast(decisao === 'devolvido' ? 'Devolvido ao regulador' : 'Liberado ✓ — arquivado'); carregar();
+  if (decisao !== 'devolvido') await direcionarAposLiberar(id, 'a-com');
+  fecharModal(); toast(decisao === 'devolvido' ? 'Devolvido ao regulador' : 'Liberado ✓ — foi para a comunicação'); carregar();
 }
 
 // Cor do card = situação do PRAZO (igual em todas as filas)
@@ -5875,7 +6253,7 @@ function viewRegGestor(){
   const pessoas = regs.map(r => { const m = naReg.filter(p => p.regulador_id === r.id); const v = m.filter(p => cor(p) === 'atrasado' && p.status !== 'pendente').length;
     return [r.id, r.nome, `${m.length} abertos · ${fin(r)}/${metaDia(r.id)} hoje`, v ? `${v} atrasado${v>1?'s':''}` : '']; });
   return `<div class="toolbar"><span class="small spacer"><span class="txt-atualiza">${textoAtualiza()}</span> · clique num regulador para ver só os processos dele</span>
-      ${(eu.e_gestor||eu.e_comunicacao)?'<button class="btn btn-primary" onclick="abrirNovo()">+ Novo processo</button>':''}</div>
+      ${eu.e_gestor?'<button class="btn btn-primary" onclick="abrirNovo()">+ Novo processo</button>':''}</div>
     ${stripHoje([
       [processos.filter(p => p.chegada_em && diaSP(new Date(p.chegada_em)) === hoje).length, 'Chegaram hoje'],
       [por['g-fila'].length || naReg.filter(p => p.status==='fila').length, 'Na fila sem regulador', "irColuna('g-fila')"],
@@ -5967,7 +6345,7 @@ function viewCotGestor(){
     return `Regulador: <b>${esc(nomePerfil(p.regulador_id))}</b>${p.planilhador_id ? ` · para <b>${esc(nomePerfil(p.planilhador_id))}</b>` : ''}`;
   };
   return `<div class="toolbar"><span class="small spacer"><span class="txt-atualiza">${textoAtualiza()}</span> · clique num cotador para ver só o que está com ele</span>
-      ${(eu.e_gestor||eu.e_comunicacao)?'<button class="btn btn-primary" onclick="abrirNovo()">+ Novo processo</button>':''}</div>
+      ${eu.e_gestor?'<button class="btn btn-primary" onclick="abrirNovo()">+ Novo processo</button>':''}</div>
     ${stripHoje([
       [ativos.filter(p => p.chegada_em && diaSP(new Date(p.chegada_em)) === hoje && p.cotacao_status !== 'dispensada').length, 'Chegaram hoje para cotar'],
       [ativos.filter(p => aberta(p) && p.cotacao_prioridade).length, 'Prioridade', "irColuna('c-prior')"],
@@ -6075,7 +6453,7 @@ function viewMeus(){
   return `<div class="toolbar">
       <div class="meta-dia"><span>Hoje você finalizou <b>${enviadosHoje}</b> de ${minhaMeta}</span><span class="bar"><span style="width:${pct}%" class="${enviadosHoje>=minhaMeta?'ok':''}"></span></span></div>
       <span class="spacer"></span>
-      ${(eu.e_gestor||eu.e_comunicacao)?'<button class="btn btn-primary" onclick="abrirNovo()">+ Novo processo</button>':''}</div>
+      ${eu.e_gestor?'<button class="btn btn-primary" onclick="abrirNovo()">+ Novo processo</button>':''}</div>
     <div class="kpis faixa">${kpis}</div>
     ${meus.length ? quadro(COLS_REG, por, { acoes:acoesRegulador, compact:true, semEtapa:true })
       : `<div class="empty">Nenhum processo no seu nome. ${processos.some(p=>p.status==='fila')?'<br><button class="btn btn-primary" style="margin-top:10px" onclick="irPara(\'fila\')">Ir para a Fila e pegar o próximo</button>':''}</div>`}`;
@@ -6097,7 +6475,7 @@ function viewFila(){
   else if (eu.e_regulador) topo = `<div class="panel pegar"><div><div class="panel-title">Pegar o próximo processo</div>
       <div class="small">O sistema entrega sempre o próximo da fila, nesta ordem: ${regra}</div></div>${btn(false, filaOutras.length, true)}</div>`;
   const verApvs = souApvs || eu.e_gestor || eu.e_supervisor;
-  const novo = (eu.e_gestor||eu.e_comunicacao)?'<button class="btn btn-primary" onclick="abrirNovo()">+ Novo processo</button>':'';
+  const novo = eu.e_gestor?'<button class="btn btn-primary" onclick="abrirNovo()">+ Novo processo</button>':'';
   if (!verApvs) return `${topo}<div class="toolbar"><span class="small">${filaOutras.length} processo(s) aguardando regulador, na ordem em que serão entregues</span>${novo}</div>${lista(filaOutras)}`;
   return `${topo}<div class="toolbar"><span class="small">${todos.length} processo(s) aguardando regulador</span>${novo}</div>
     <div class="sec-t">Fila da APVS <span class="badge b-purple">${filaApvs.length}</span></div>${lista(filaApvs)}
@@ -6215,8 +6593,9 @@ function viewGeral(){
   const OPC = [['abertos','Todos em aberto'],['atrasado','Atrasados'],['hoje','Vencem hoje'],['prazo','No prazo'],['pendente','Pendentes'],['devolvido','Devolvidos'],['fila','Na fila'],['regulacao','Em regulação'],['edicao','Na edição'],['auditoria','Na revisão'],['liberado','Liberados hoje'],['cancelado','Cancelados (31 dias)']];
 
   return `<div class="toolbar"><span class="small">Atualizado às ${new Intl.DateTimeFormat('pt-BR',{timeZone:TZ,hour:'2-digit',minute:'2-digit'}).format(new Date())} · <span class="txt-atualiza">${textoAtualiza()}</span></span>
-      ${(eu.e_gestor||eu.e_comunicacao)?'<button class="btn btn-primary" onclick="abrirNovo()">+ Novo processo</button>':''}</div>
+      ${eu.e_gestor?'<button class="btn btn-primary" onclick="abrirNovo()">+ Novo processo</button>':''}</div>
 
+    ${avisoSgsSemData()}
     <div class="sec-t">Resumo de hoje</div>
     <div class="ov-cards">${resumo}</div>
 
@@ -6386,7 +6765,8 @@ async function abrirDetalhe(id){
         ${linha('Finalizado pelo regulador', p.regulado_em ? fmtDT(p.regulado_em) : '')}${linha('Liberado', p.liberado_em ? fmtDT(p.liberado_em) : '')}</div>
       <div class="fx-box"><div class="fx-t">👥 Quem está no processo</div>
         ${linha('Regulador', pessoa(p.regulador_id) || '<span class="small">ainda sem regulador</span>')}${linha('Edição', pessoa(p.editor_id))}${linha('Revisor', pessoa(p.auditor_id))}
-        ${linha('Cotador', pessoa(p.cotador_id))}${linha('Cadastrado por', pessoa(p.criado_por))}</div>
+        ${linha('Cotador', pessoa(p.cotador_id))}${linha('Cadastrado por', p.origem === 'sgs' && !p.criado_por ? 'Importado do SGS' : pessoa(p.criado_por))}${p.origem === 'sgs' && p.criado_por ? linha('Origem', 'Importado do SGS') : ''}
+        ${p.comunicacao_status ? linha('Comunicação', p.comunicacao_status === 'comunicado' ? `Comunicado ${fmtDT(p.comunicado_em)} por ${pessoa(p.comunicador_id) || '—'}` : `A comunicar · ${p.comunicador_id ? pessoa(p.comunicador_id) : 'fila geral'}`) + (p.comunicacao_nota ? linha('Nota da comunicação', esc(p.comunicacao_nota)) : '') + (acaoComFicha(p) ? `<div style="margin-top:6px">${acaoComFicha(p)}</div>` : '') : ''}</div>
       <div class="fx-box"><div class="fx-t">🧾 Cotação</div>
         ${p.cotacao_status && p.cotacao_status !== 'dispensada' ? linha('Situação', `<span class="badge ${COT[p.cotacao_status]?.cls || ''}">${esc(textoCotacao(p))}</span>`) : linha('Situação', 'Sem cotação')}
         ${linha('Arquivo', p.cotacao_arquivo_nome ? esc(p.cotacao_arquivo_nome) : '')}
