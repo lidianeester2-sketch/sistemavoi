@@ -2,7 +2,7 @@
 Só vão para a IA nomes de peças, o modelo do veículo e o texto das observações, sem placa,
 chassi, evento, nome de associado ou de oficina. Se a IA falhar ou responder fora do formato,
 o orçamento sai com as regras automáticas."""
-import json, os, re, urllib.request
+import json, os, re, urllib.request, urllib.error
 
 MODELO_PADRAO = 'gemini-2.5-flash'
 
@@ -50,14 +50,53 @@ def _limpar(texto, R):
     return t
 
 
-def pedir(prompt, chave, modelo, timeout=25):
-    url = 'https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent' % modelo
+BASE = 'https://generativelanguage.googleapis.com/v1beta'
+_modelo_descoberto = None
+
+
+def _versao(nome):
+    m = re.search(r'(\d+(?:\.\d+)?)', nome)
+    return float(m.group(1)) if m else 0.0
+
+
+def descobrir_modelo(chave, timeout=10):
+    """Pergunta ao Google quais modelos esta chave pode usar e escolhe o Flash mais novo."""
+    req = urllib.request.Request(BASE + '/models?pageSize=200', headers={'x-goog-api-key': chave})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        lista = json.loads(r.read().decode('utf8')).get('models', [])
+    ok = [m['name'].split('/', 1)[-1] for m in lista
+          if 'generateContent' in (m.get('supportedGenerationMethods') or [])]
+    def nota(n):
+        return ('flash' in n, 'lite' not in n, not re.search(r'preview|exp|tts|image|live|audio|thinking', n),
+                _versao(n), '-latest' in n)
+    candidatos = [n for n in ok if 'gemini' in n]
+    if not candidatos:
+        raise RuntimeError('nenhum modelo Gemini disponível para esta chave')
+    return max(candidatos, key=nota)
+
+
+def _chamar(prompt, chave, modelo, timeout):
+    url = BASE + '/models/%s:generateContent' % modelo
     corpo = {'contents': [{'role': 'user', 'parts': [{'text': prompt}]}],
              'generationConfig': {'temperature': 0.2, 'responseMimeType': 'application/json'}}
     req = urllib.request.Request(url, data=json.dumps(corpo).encode('utf8'),
                                  headers={'Content-Type': 'application/json', 'x-goog-api-key': chave})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         resp = json.loads(r.read().decode('utf8'))
+    return resp
+
+
+def pedir(prompt, chave, modelo, timeout=25):
+    global _modelo_descoberto
+    usar = _modelo_descoberto or modelo
+    try:
+        resp = _chamar(prompt, chave, usar, timeout)
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise
+        # o nome do modelo mudou (o Google aposenta versões): descobre um que exista e tenta de novo
+        _modelo_descoberto = descobrir_modelo(chave)
+        resp = _chamar(prompt, chave, _modelo_descoberto, timeout)
     txt = resp['candidates'][0]['content']['parts'][0]['text']
     txt = re.sub(r'^```(json)?|```$', '', txt.strip()).strip()
     return json.loads(txt)
@@ -75,6 +114,7 @@ def revisar_com_gemini(D, R, chave=None, modelo=None, chamar=pedir):
              'pecas': pecas, 'observacoes_originais': obs_orig, 'observacoes_sugestao': obs_auto}
     prompt = REGRAS + '\n' + FORMATO + '\n\nDADOS:\n' + json.dumps(dados, ensure_ascii=False)
     J = chamar(prompt, chave, modelo)
+    modelo = _modelo_descoberto or modelo
     mudou = []
     # nomes: só aceita se vier a lista inteira, curta e em maiúsculas
     nomes = J.get('nomes') or []
