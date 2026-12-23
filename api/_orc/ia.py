@@ -80,45 +80,73 @@ def descobrir_modelo(chave, timeout=10):
     return modelos_disponiveis(chave, timeout)[0]
 
 
+_sem_pensar = {}   # modelo -> config de "pensamento" aceita (alguns modelos recusam o campo)
+
+
 def _chamar(prompt, chave, modelo, timeout):
     url = BASE + '/models/%s:generateContent' % modelo
-    corpo = {'contents': [{'role': 'user', 'parts': [{'text': prompt}]}],
-             'generationConfig': {'temperature': 0.2, 'responseMimeType': 'application/json'}}
+    gen = {'temperature': 0.2, 'responseMimeType': 'application/json'}
+    # pede para o modelo não "pensar" antes de responder: é o que mais demora, e a tarefa não precisa
+    pensar = _sem_pensar.get(modelo, 'budget' if '2.5' in modelo else 'level')
+    if pensar == 'budget':
+        gen['thinkingConfig'] = {'thinkingBudget': 0}
+    elif pensar == 'level':
+        gen['thinkingConfig'] = {'thinkingLevel': 'low'}
+    corpo = {'contents': [{'role': 'user', 'parts': [{'text': prompt}]}], 'generationConfig': gen}
     req = urllib.request.Request(url, data=json.dumps(corpo).encode('utf8'),
                                  headers={'Content-Type': 'application/json', 'x-goog-api-key': chave})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        resp = json.loads(r.read().decode('utf8'))
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            resp = json.loads(r.read().decode('utf8'))
+    except urllib.error.HTTPError as e:
+        if e.code == 400 and pensar != 'nada':   # o modelo não aceita a opção: tenta sem ela
+            _sem_pensar[modelo] = 'nada'
+            return _chamar(prompt, chave, modelo, timeout)
+        raise
+    _sem_pensar.setdefault(modelo, pensar)
     return resp
 
 
-def pedir(prompt, chave, modelo, timeout=20):
-    """Chama o Gemini. Se o modelo não existir (404), descobre outro; se estiver sobrecarregado (503/429/500),
-    espera um pouco e tenta de novo, depois tenta o próximo modelo da lista."""
+def _demorou(e):
+    import socket
+    return isinstance(e, (TimeoutError, socket.timeout)) or (
+        isinstance(e, urllib.error.URLError) and isinstance(getattr(e, 'reason', None), (TimeoutError, socket.timeout)))
+
+
+def pedir(prompt, chave, modelo, timeout=None, limite=48):
+    """Chama o Gemini dentro de ~48 s (a função do Vercel tem 60 s).
+    404: o modelo não existe → descobre outro. 503/429/500 ou demora → tenta de novo ou passa para o próximo modelo."""
     global _modelo_descoberto
     import time
+    inicio = time.time()
+    resta = lambda: limite - (time.time() - inicio)
     fila = [_modelo_descoberto or modelo]
     lista = None
     ultimo = None
-    inicio = time.time()
-    while fila and time.time() - inicio < 40:
+    resp = None
+    while fila and resta() > 6:
         m = fila.pop(0)
         for tentativa in range(2):
+            if resta() <= 6:
+                break
             try:
-                resp = _chamar(prompt, chave, m, timeout)
-                if ultimo is None or ultimo.code == 404:   # só fixa o modelo novo quando o antigo não existe
+                resp = _chamar(prompt, chave, m, timeout or min(30, resta() - 3))
+                if ultimo is None or getattr(ultimo, 'code', None) == 404:
                     _modelo_descoberto = m
                 break
             except urllib.error.HTTPError as e:
                 ultimo = e
-                if e.code in (429, 500, 503) and tentativa == 0:
+                if e.code in (429, 500, 503) and tentativa == 0 and resta() > 15:
                     time.sleep(2)
                     continue
                 if e.code not in (404, 429, 500, 503):
                     raise
-                resp = None
                 break
-        else:
-            resp = None
+            except Exception as e:
+                if not _demorou(e):
+                    raise
+                ultimo = e
+                break   # demorou: passa direto para outro modelo (mais leve)
         if resp is not None:
             break
         if lista is None:
@@ -126,10 +154,13 @@ def pedir(prompt, chave, modelo, timeout=20):
                 lista = modelos_disponiveis(chave)
             except Exception:
                 lista = []
-            fila += [x for x in lista if x != m][:3]
-    else:
-        raise ultimo or RuntimeError('Gemini sem resposta')
+            leves = [x for x in lista if 'lite' in x and x != m]
+            outros = [x for x in lista if x != m and x not in leves]
+            # depois de demora, o mais leve primeiro
+            fila += (leves + outros if _demorou(ultimo) else outros + leves)[:3]
     if resp is None:
+        if ultimo is not None and _demorou(ultimo):
+            raise RuntimeError('o Gemini demorou demais para responder')
         raise ultimo or RuntimeError('Gemini sem resposta')
     txt = resp['candidates'][0]['content']['parts'][0]['text']
     txt = re.sub(r'^```(json)?|```$', '', txt.strip()).strip()
