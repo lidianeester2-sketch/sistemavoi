@@ -988,6 +988,26 @@ body.side-mini .sec-flyout .nav-item{width:100%;font-size:14px;justify-content:f
 body.side-mini .sec-flyout .nav-item > span{display:inline!important}
 body.side-mini .sec-flyout .nav-item .cnt{position:static;margin-left:auto;font-size:12px;line-height:inherit}
 body.side-mini .sec-flyout .nav-item.active{background:#fff;color:var(--navy)}
+
+/* grupos do menu (computador): abrem em balão ao lado, como no menu recolhido */
+@media (min-width:861px){
+  .sec-itens{display:none!important}
+  .side .side-sec.sec-toggle{display:flex;align-items:center;gap:12px;width:100%;margin:2px 0!important;padding:10px 16px;border:0;border-radius:999px;background:none;cursor:pointer;
+    font-size:14.5px;font-weight:600;letter-spacing:0;text-transform:none;color:rgba(255,255,255,.80)}
+  .side .side-sec.sec-toggle:first-of-type{margin-top:14px!important;position:relative}
+  .side .side-sec.sec-toggle:first-of-type::after{content:"";position:absolute;top:-8px;left:16px;right:16px;height:1px;background:rgba(255,255,255,.12)}
+  .side .side-sec.sec-toggle:hover{background:rgba(255,255,255,.10);color:#fff}
+  .side .side-sec.sec-toggle.sec-ativa{background:rgba(255,255,255,.14);color:#fff}
+  .side .sec-toggle .sec-ic{display:grid;flex:none}
+  .side .sec-toggle .sec-nome{white-space:nowrap}
+  .side .sec-toggle .sec-ic svg.i{width:18px;height:18px}
+  .side .sec-toggle .sec-nome{flex:1;text-align:left}
+  .side .sec-toggle .chev-s{transform:rotate(-90deg)!important;opacity:.6;font-size:15px}
+  .side .sec-toggle .sec-cnt{margin-left:auto}
+  .sec-flyout .nav-item{width:100%;font-size:14px;justify-content:flex-start;gap:12px;padding:10px 14px;height:auto;border-radius:999px;white-space:nowrap}
+  .sec-flyout .nav-item .cnt{margin-left:auto}
+  .sec-flyout .nav-item.active{background:#fff;color:var(--navy)}
+}
 </style>
 </head>
 <body>
@@ -1385,7 +1405,8 @@ function montarAbas(){
       sec = s;
       if (abas.some(a => a[3] === s && a[0] === abaAtual)) secAberta[s] = true;
       aberto = !!secAberta[s];
-      html += `<button class="side-sec sec-toggle" data-sec-btn="${s}" title="${s}" onclick="secClique('${s}', event)">
+      const temAtiva = abas.some(a => a[3] === s && a[0] === abaAtual);
+      html += `<button class="side-sec sec-toggle ${temAtiva ? 'sec-ativa' : ''}" data-sec-btn="${s}" title="${s}" onclick="secClique('${s}', event)">
           <span class="sec-ic">${icon(SEC_ICONES[s] || 'menu')}</span><span class="sec-nome">${s}</span><span class="cnt sec-cnt hidden" id="sec-n-${s}"></span><span class="chev-s ${aberto?'up':''}">⌄</span></button>
         <div class="sec-itens ${aberto?'':'hidden'}" data-sec="${s}">`;
     }
@@ -1402,8 +1423,8 @@ const secAberta = {};
 const SEC_ICONES = { 'Painel do Gestor':'chart', 'APVS':'shield', 'Definições':'gear', 'Suporte técnico':'tool' };
 // Menu aberto: o título da seção abre e fecha o grupo. Menu recolhido: abre um balão com as abas do grupo.
 function secClique(s, ev){
-  if (!document.body.classList.contains('side-mini')) { secAberta[s] = !secAberta[s]; montarAbas(); render(); return; }
   ev && ev.stopPropagation();
+  if (matchMedia('(max-width:860px)').matches) { secAberta[s] = !secAberta[s]; montarAbas(); render(); return; }   // celular: abre no lugar
   const velho = document.getElementById('sec-flyout');
   if (velho) { const era = velho.dataset.sec; velho.remove(); if (era === s) return; }
   const grupo = document.querySelector(`.sec-itens[data-sec="${s}"]`), btn = ev.currentTarget;
@@ -1413,7 +1434,8 @@ function secClique(s, ev){
   fly.id = 'sec-flyout'; fly.className = 'sec-flyout'; fly.dataset.sec = s;
   fly.innerHTML = `<div class="sec-fly-t">${esc(s)}</div>` + grupo.innerHTML;
   fly.style.top = Math.min(r.top, innerHeight - 40 - grupo.children.length * 46) + 'px';
-  fly.style.left = (r.right + 12) + 'px';
+  const side = document.getElementById('side').getBoundingClientRect();
+  fly.style.left = (side.right + 10) + 'px';
   fly.addEventListener('click', e => { if (e.target.closest('.nav-item')) fly.remove(); });
   document.body.appendChild(fly);
   setTimeout(() => document.addEventListener('click', () => document.getElementById('sec-flyout')?.remove(), { once:true }), 0);
