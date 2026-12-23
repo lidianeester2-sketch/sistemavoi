@@ -96,6 +96,12 @@ class handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         info = {'ok': ERRO_IMPORT is None, 'ia_configurada': bool(os.environ.get('GEMINI_API_KEY'))}
+        if not ERRO_IMPORT and info['ia_configurada'] and 'teste' in (self.path or ''):
+            try:
+                import ia
+                info['modelo_gemini'] = ia.descobrir_modelo(os.environ['GEMINI_API_KEY'])
+            except Exception as e:
+                info['erro_gemini'] = str(e)[:200]
         if ERRO_IMPORT:
             info['erro'] = ERRO_IMPORT
             info['arquivos_orc'] = sorted(os.listdir(os.path.join(AQUI, '_orc'))) if os.path.isdir(os.path.join(AQUI, '_orc')) else 'pasta _orc não encontrada'
