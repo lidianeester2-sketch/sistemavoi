@@ -12,9 +12,15 @@ Variáveis de ambiente no Vercel:
 import base64, json, os, sys, urllib.request, urllib.parse
 from http.server import BaseHTTPRequestHandler
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '_orc'))
-from editar import editar          # noqa: E402
-from ia import revisar_com_gemini  # noqa: E402
+AQUI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(AQUI, '_orc'))
+ERRO_IMPORT = None
+try:
+    from editar import editar          # noqa: E402
+    from ia import revisar_com_gemini  # noqa: E402
+except Exception as e:  # mostra o motivo em vez de um erro 500 sem explicação
+    import traceback
+    ERRO_IMPORT = traceback.format_exc()[-1500:]
 
 SUPABASE_URL = os.environ.get('SUPABASE_URL', 'https://snzfaojebffvtbcdwgzw.supabase.co')
 SUPABASE_ANON_KEY = os.environ.get('SUPABASE_ANON_KEY', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNuemZhb2plYmZmdnRiY2R3Z3p3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI0MzQyOTcsImV4cCI6MjEwODAxMDI5N30.8OH2y02xz7hQtjpokw0MPul6uqzip_2zdjDLYR_P8L8')  # chave pública (anon), a mesma do index.html
@@ -59,6 +65,9 @@ class handler(BaseHTTPRequestHandler):
         self.wfile.write(b)
 
     def do_POST(self):
+        if ERRO_IMPORT:
+            return self._json(500, {'erro': 'O editor não carregou no servidor. Mande este texto para a Lidi: '
+                                    + ERRO_IMPORT.strip().splitlines()[-1]})
         token = (self.headers.get('Authorization') or '').replace('Bearer ', '').strip()
         ok, msg = usuario_autorizado(token)
         if not ok:
@@ -86,4 +95,8 @@ class handler(BaseHTTPRequestHandler):
         return self._json(200, info)
 
     def do_GET(self):
-        self._json(200, {'ok': True, 'ia_configurada': bool(os.environ.get('GEMINI_API_KEY'))})
+        info = {'ok': ERRO_IMPORT is None, 'ia_configurada': bool(os.environ.get('GEMINI_API_KEY'))}
+        if ERRO_IMPORT:
+            info['erro'] = ERRO_IMPORT
+            info['arquivos_orc'] = sorted(os.listdir(os.path.join(AQUI, '_orc'))) if os.path.isdir(os.path.join(AQUI, '_orc')) else 'pasta _orc não encontrada'
+        self._json(200, info)
