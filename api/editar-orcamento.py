@@ -74,8 +74,18 @@ class handler(BaseHTTPRequestHandler):
             return self._json(401, {'erro': msg})
         n = int(self.headers.get('Content-Length') or 0)
         if n <= 0 or n > MAX_BYTES:
-            return self._json(400, {'erro': 'Mande o arquivo Word (.docx) da regulação, até 4 MB.'})
+            return self._json(400, {'erro': 'Mande o arquivo Word (.docx) da regulação, até 3 MB.'})
         data = self.rfile.read(n)
+        ajustes, dicionario = None, None
+        if (self.headers.get('Content-Type') or '').startswith('application/json'):
+            # nova edição com correções: {docx (base64), ajustes, dicionario}
+            try:
+                J = json.loads(data.decode('utf8'))
+                data = base64.b64decode(J.get('docx') or '')
+                ajustes = J.get('ajustes')
+                dicionario = J.get('dicionario')
+            except Exception:
+                return self._json(400, {'erro': 'Pedido inválido.'})
         if data[:2] != b'PK':
             return self._json(400, {'erro': 'O arquivo não parece um Word .docx. Se for .doc antigo, salve como .docx.'})
         qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
@@ -84,7 +94,8 @@ class handler(BaseHTTPRequestHandler):
         if modelo not in (None, 'associacoes', 'duplo', 'duplo_of', 'mobili', 'movimento'):
             modelo = None
         try:
-            out, info = editar(data, ia=revisar_com_gemini if usar_ia else None, forcar_modelo=modelo)
+            out, info = editar(data, ia=revisar_com_gemini if usar_ia else None, forcar_modelo=modelo,
+                               ajustes=ajustes, dicionario=dicionario)
         except ValueError as e:
             return self._json(422, {'erro': str(e)})
         except Exception as e:
