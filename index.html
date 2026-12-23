@@ -1417,6 +1417,8 @@ function abasDisponiveis(){
 function montarAbas(){
   let abas = abasDisponiveis();
   if (abas.length && abas.every(a => a[3]) && new Set(abas.map(a => a[3])).size === 1) abas = abas.map(a => a.slice(0, 3));
+  // o grupo APVS só existe para quem vê tudo (gestor/supervisor); para o revisor ou regulador da APVS, as abas ficam soltas no menu
+  if (!(eu.e_gestor || eu.e_supervisor)) abas = abas.map(a => a[3] === 'APVS' ? a.slice(0, 3) : a);
   if (!abas.find(a => a[0] === abaAtual)) abaAtual = abas[0]?.[0] || '';
   let html = '<div class="side-sec">Menu</div>', sec = 'Menu', aberto = true;
   for (const [id,l,ic,s] of abas) {
