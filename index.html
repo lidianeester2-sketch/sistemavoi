@@ -5944,10 +5944,11 @@ function acoesEdicao(p){
   if (p.status === 'pendente') return btnRetomar(p);
   // um botão principal por etapa: aguardando → Iniciar; em edição → Concluir. Devolver e Pendente ficam no "⋯"
   const devolver = `<button class="btn btn-sm" onclick="abrirDevolverEdicao(${p.id})">Devolver ao regulador</button>`;
+  const editorWord = `<button class="btn btn-sm" onclick="abrirEditorWord(${p.id})">Editar Word automático</button>`;
   if (p.status === 'regulado')
     return `<button class="btn btn-sm btn-brand" onclick="acao('iniciar_edicao',${p.id},'Edição iniciada')">Iniciar edição</button>`
-      + menuMais(`<button class="btn btn-sm" onclick="abrirConcluirEdicao(${p.id})">Concluir edição direto</button>${devolver}${btnPendGestor(p)}`);
-  return `<button class="btn btn-sm btn-brand" onclick="abrirConcluirEdicao(${p.id})">Concluir edição</button>` + menuMais(devolver + btnPendGestor(p));
+      + menuMais(`<button class="btn btn-sm" onclick="abrirConcluirEdicao(${p.id})">Concluir edição direto</button>${editorWord}${devolver}${btnPendGestor(p)}`);
+  return `<button class="btn btn-sm btn-brand" onclick="abrirConcluirEdicao(${p.id})">Concluir edição</button>` + editorWord + menuMais(devolver + btnPendGestor(p));
 }
 function viewEdicao(){
   const emEd = processos.filter(p => p.status === 'em_edicao').sort(ordenarChegadaEtapa('edicao_inicio_em'));
@@ -5957,7 +5958,7 @@ function viewEdicao(){
   const extra = p => `Regulador: <b>${esc(nomePerfil(p.regulador_id))}</b> · finalizou ${haQuanto(p.regulado_em)}`;
   const bloco = (titulo, lista, cls) => lista.length ? `<div class="group"><h3>${titulo} <span class="badge ${cls}">${lista.length}</span></h3>
       <div class="cards">${lista.map(p => cardHtml(p,{acoes:acoesEdicao, extra, semEtapa:true})).join('')}</div></div>` : '';
-  return `<div class="toolbar"><h2>Edição</h2><span class="small">Editados hoje: <b>${feitasHoje}</b></span></div>
+  return `<div class="toolbar"><h2>Edição</h2><span class="small">Editados hoje: <b>${feitasHoje}</b></span><span class="spacer"></span><button class="btn btn-sm btn-brand" onclick="abrirEditorWord()">Editar Word automático</button></div>
     <div class="kpis">
       <div class="kpi k-teal"><div class="n">${aguard.length}</div><div class="l">Aguardando edição</div></div>
       <div class="kpi k-blue"><div class="n">${emEd.length}</div><div class="l">Em edição</div></div>
@@ -5994,6 +5995,65 @@ async function devolverEdicao(id){
   const { error } = await sb.rpc('devolver_da_edicao', { p_id:id, p_motivo:m });
   if (error) return toast(error.message);
   fecharModal(); toast('Devolvido ao regulador'); carregar();
+}
+
+// ─── EDITOR AUTOMÁTICO DO WORD (api/editar-orcamento) ─────────────
+// Sobe o Word da regulação, recebe o Word editado no modelo do cliente e a lista do que conferir.
+// Placa, chassi e nomes não vão para a IA: o servidor manda para o Gemini só peças e observações.
+let EDW = null;
+function abrirEditorWord(id){
+  const p = id ? processos.find(x => x.id === id) : null;
+  EDW = { id: id || null, protocolo: p ? p.protocolo : '' };
+  modal(`<h3>Editar Word automático</h3>
+    <div class="sub">${p ? esc(p.protocolo) + ' — ' : ''}suba o Word (.docx) que veio da regulação. O VOI devolve o Word editado no modelo do cliente e a lista do que conferir. Confira sempre antes de enviar.</div>
+    <div class="field"><label for="edw-arq">Word da regulação *</label><input type="file" id="edw-arq" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></div>
+    <div class="field"><label for="edw-mod">Modelo</label><select id="edw-mod">
+      <option value="">Automático (pelo final do evento e pelas peças em amarelo)</option>
+      <option value="associacoes">Associação — tudo FO</option>
+      <option value="duplo">Duplo — amarelas OF, outras FO</option>
+      <option value="duplo_of">Duplo — todas as peças OF</option>
+      <option value="mobili">Mobili</option>
+      <option value="movimento">Movimento — tudo OF</option>
+    </select></div>
+    <label class="small" style="display:flex;gap:8px;align-items:center;margin:4px 0 10px"><input type="checkbox" id="edw-ia" checked> Revisar nomes das peças e observações com IA (Gemini)</label>
+    <div class="err" id="edw-err"></div>
+    <div id="edw-res"></div>
+    <div class="modal-actions"><button class="btn" onclick="fecharModal()">Fechar</button>
+    <button class="btn btn-primary" id="edw-ok" onclick="rodarEditorWord()">Editar</button></div>`);
+}
+async function rodarEditorWord(){
+  const f = document.getElementById('edw-arq').files[0];
+  const err = document.getElementById('edw-err'), res = document.getElementById('edw-res'), ok = document.getElementById('edw-ok');
+  err.textContent = ''; res.innerHTML = '';
+  if (!f) { err.textContent = 'Escolha o arquivo Word da regulação.'; return; }
+  if (!/\.docx$/i.test(f.name)) { err.textContent = 'O arquivo precisa ser .docx (se for .doc antigo, abra no Word e salve como .docx).'; return; }
+  if (f.size > 4 * 1024 * 1024) { err.textContent = 'Arquivo maior que 4 MB.'; return; }
+  ok.disabled = true; ok.textContent = 'Editando…';
+  try {
+    const { data: { session } } = await sb.auth.getSession();
+    const q = new URLSearchParams({ ia: document.getElementById('edw-ia').checked ? '1' : '0' });
+    const mod = document.getElementById('edw-mod').value; if (mod) q.set('modelo', mod);
+    const r = await fetch('/api/editar-orcamento?' + q, { method: 'POST', body: f,
+      headers: { 'Content-Type': 'application/octet-stream', 'Authorization': 'Bearer ' + (session ? session.access_token : '') } });
+    let J; try { J = await r.json(); } catch(e) { J = { erro: 'Resposta inválida do servidor (' + r.status + ').' }; }
+    if (!r.ok || J.erro) { err.textContent = J.erro || ('Erro ' + r.status); return; }
+    const bin = atob(J.docx), u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([u8], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
+    const dig = s => String(s || '').replace(/\D/g, '');
+    const evento = (J.arquivo || '').split(' - ')[0];
+    const confere = !EDW.protocolo || dig(evento).includes(dig(EDW.protocolo).slice(-5));
+    res.innerHTML = `
+      ${!confere ? `<div class="aviso">O evento do Word (<b>${esc(evento)}</b>) não parece ser o deste processo (<b>${esc(EDW.protocolo)}</b>). Confira se subiu o arquivo certo.</div>` : ''}
+      <div class="aviso" style="background:var(--green-bg,#e7f6ec);color:#14532d"><b>${esc(J.arquivo)}</b><br>
+        ${esc(J.cliente)} · modelo ${esc(J.modelo)} · ${esc(J.titulo)}${J.ia ? ' · revisado com IA' : ' · só regras automáticas'}<br>
+        M.O <b>R$${esc(J.totais.mao_de_obra)}</b> · Peças <b>R$${esc(J.totais.pecas)}</b> · Total <b>R$${esc(J.totais.total)}</b></div>
+      <a class="btn btn-brand" href="${url}" download="${esc(J.arquivo)}" style="display:inline-block;margin-bottom:10px">Baixar Word editado</a>
+      ${J.avisos.length ? `<div class="field"><label>Para conferir</label><ul style="margin:4px 0 0 18px;font-size:13.5px">${J.avisos.map(a => `<li>${esc(a)}</li>`).join('')}</ul></div>` : ''}
+      ${J.nomes.length ? `<details style="font-size:13px;margin-top:6px"><summary>Nomes das peças alterados (${J.nomes.length})</summary><ul style="margin:4px 0 0 18px">${J.nomes.map(([a,b]) => `<li>${esc(a)} → <b>${esc(b)}</b></li>`).join('')}</ul></details>` : ''}`;
+  } catch(e) {
+    err.textContent = 'Não consegui falar com o servidor. Verifique a internet e tente de novo.';
+  } finally { ok.disabled = false; ok.textContent = 'Editar de novo'; }
 }
 
 // ─── REVISÃO ────────────────────────────────────────────────────
