@@ -52,17 +52,63 @@ def escolher_brancos(D):
     return max(1, min(teto, teto - (n - 22) // 4)), n
 
 
-def editar(data, agora=None, ia=None, forcar_modelo=None):
+def _nota_de_texto(t):
+    """'A peça: x…' → [('A peça:', True), (' x…', False)] (rótulo em negrito, como no padrão)."""
+    import re
+    t = t.strip()
+    m = re.match(r'^(A peça:|As peças:|O serviço:|Os serviços:|A peça|As peças)\s*(.*)$', t, re.S)
+    if m:
+        rot = m.group(1) if m.group(1).endswith(':') else m.group(1) + ':'
+        return [(rot, True), (' ' + m.group(2), False)]
+    return [(t, False)]
+
+
+def aplicar_ajustes(D, ajustes, dicionario):
+    """Correções da editora: dicionário salvo (vale sempre) e ajustes desta edição (por item)."""
+    usados = 0
+    if dicionario:
+        dic = {str(k).strip().upper(): str(v).strip().upper() for k, v in dicionario.items() if k and v}
+        for s in D['sub']:
+            k = s['original'].strip().upper()
+            if k in dic:
+                s['nome'] = dic[k]; usados += 1
+    if usados:
+        D['avisos'].append('%d nome(s) vieram das correções salvas pela edição.' % usados)
+    if not ajustes:
+        return
+    nomes = ajustes.get('nomes') or {}
+    for i, s in enumerate(D['sub']):
+        v = nomes.get(str(i))
+        if v is not None and str(v).strip():
+            s['nome'] = str(v).strip().upper()
+    if isinstance(ajustes.get('pint_lista'), list):   # pintura como ficou na tela (pode estar agrupada)
+        D['pint'] = [[str(n).strip().upper(), str(sup)] for n, sup in ajustes['pint_lista'] if str(n).strip()]
+    for chave in ('rep', 'cust', 'desm'):
+        vals = ajustes.get(chave) or {}
+        for i, row in enumerate(D.get(chave) or []):
+            v = vals.get(str(i))
+            if v is not None and str(v).strip():
+                row[0] = str(v).strip().upper()
+    if ajustes.get('veiculo'):
+        D['veiculo'] = str(ajustes['veiculo']).strip().upper()
+    if ajustes.get('obs') is not None:
+        D['obs'] = [_nota_de_texto(t) for t in ajustes['obs'] if str(t).strip()]
+
+
+def editar(data, agora=None, ia=None, forcar_modelo=None, ajustes=None, dicionario=None):
     R = parse(data)
     D = montar_D(R, agora=agora, forcar_modelo=forcar_modelo)
+    ia_erro = None
     if ia:
         try:
             ia(D, R)
         except Exception as e:  # a IA nunca trava a edição
+            ia_erro = '%s: %s' % (type(e).__name__, str(e)[:160])
             D['avisos'].append('A revisão por IA não respondeu (%s). O orçamento saiu só com as regras automáticas.'
                                % str(e)[:80])
+    aplicar_ajustes(D, ajustes, dicionario)
     nb, n = escolher_brancos(D)
-    if n > 44 and len(D['pint']) > 1:
+    if n > 44 and len(D['pint']) > 1 and not (ajustes and ajustes.get('pint_lista') is not None):
         D['pint'] = agrupar_pintura(D['pint'])
         D['avisos'].append('Pintura agrupada por %Sup. para tentar caber em uma página.')
         nb, n = escolher_brancos(D)
@@ -78,5 +124,12 @@ def editar(data, agora=None, ia=None, forcar_modelo=None):
         'arquivo': D['arquivo'], 'cliente': D['cliente'], 'modelo': D['modelo'], 'titulo': D['titulo'],
         'avisos': D['avisos'], 'nomes': novos[:60],
         'totais': {'mao_de_obra': D['tot_mo'], 'pecas': D['pecas'], 'total': D['tot_all']},
+        # estado final, para a tela de correções
+        'itens': [{'original': s['original'], 'nome': s['nome']} for s in D['sub']],
+        'secoes': {k: [r[0] for r in (D.get(k) or [])] for k in ('desm', 'rep', 'cust')},
+        'pint': [list(r) for r in D['pint']],
+        'veiculo': D['veiculo'],
+        'obs': [''.join(t for t, _ in o) for o in D['obs']],
+        'ia_modelo': D.get('ia_usada'), 'ia_erro': ia_erro,
     }
     return out, info
