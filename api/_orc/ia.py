@@ -59,20 +59,25 @@ def _versao(nome):
     return float(m.group(1)) if m else 0.0
 
 
-def descobrir_modelo(chave, timeout=10):
-    """Pergunta ao Google quais modelos esta chave pode usar e escolhe o Flash mais novo."""
+def modelos_disponiveis(chave, timeout=10):
+    """Modelos Gemini que esta chave pode usar, do melhor para o pior (Flash estável e mais novo primeiro)."""
     req = urllib.request.Request(BASE + '/models?pageSize=200', headers={'x-goog-api-key': chave})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         lista = json.loads(r.read().decode('utf8')).get('models', [])
     ok = [m['name'].split('/', 1)[-1] for m in lista
           if 'generateContent' in (m.get('supportedGenerationMethods') or [])]
     def nota(n):
-        return ('flash' in n, 'lite' not in n, not re.search(r'preview|exp|tts|image|live|audio|thinking', n),
+        return ('flash' in n, not re.search(r'preview|exp|tts|image|live|audio|thinking', n), 'lite' not in n,
                 _versao(n), '-latest' in n)
-    candidatos = [n for n in ok if 'gemini' in n]
+    candidatos = sorted([n for n in ok if 'gemini' in n and not re.search(r'tts|image|live|audio|embed', n)],
+                        key=nota, reverse=True)
     if not candidatos:
         raise RuntimeError('nenhum modelo Gemini disponível para esta chave')
-    return max(candidatos, key=nota)
+    return candidatos
+
+
+def descobrir_modelo(chave, timeout=10):
+    return modelos_disponiveis(chave, timeout)[0]
 
 
 def _chamar(prompt, chave, modelo, timeout):
@@ -86,17 +91,46 @@ def _chamar(prompt, chave, modelo, timeout):
     return resp
 
 
-def pedir(prompt, chave, modelo, timeout=25):
+def pedir(prompt, chave, modelo, timeout=20):
+    """Chama o Gemini. Se o modelo não existir (404), descobre outro; se estiver sobrecarregado (503/429/500),
+    espera um pouco e tenta de novo, depois tenta o próximo modelo da lista."""
     global _modelo_descoberto
-    usar = _modelo_descoberto or modelo
-    try:
-        resp = _chamar(prompt, chave, usar, timeout)
-    except urllib.error.HTTPError as e:
-        if e.code != 404:
-            raise
-        # o nome do modelo mudou (o Google aposenta versões): descobre um que exista e tenta de novo
-        _modelo_descoberto = descobrir_modelo(chave)
-        resp = _chamar(prompt, chave, _modelo_descoberto, timeout)
+    import time
+    fila = [_modelo_descoberto or modelo]
+    lista = None
+    ultimo = None
+    inicio = time.time()
+    while fila and time.time() - inicio < 40:
+        m = fila.pop(0)
+        for tentativa in range(2):
+            try:
+                resp = _chamar(prompt, chave, m, timeout)
+                if ultimo is None or ultimo.code == 404:   # só fixa o modelo novo quando o antigo não existe
+                    _modelo_descoberto = m
+                break
+            except urllib.error.HTTPError as e:
+                ultimo = e
+                if e.code in (429, 500, 503) and tentativa == 0:
+                    time.sleep(2)
+                    continue
+                if e.code not in (404, 429, 500, 503):
+                    raise
+                resp = None
+                break
+        else:
+            resp = None
+        if resp is not None:
+            break
+        if lista is None:
+            try:
+                lista = modelos_disponiveis(chave)
+            except Exception:
+                lista = []
+            fila += [x for x in lista if x != m][:3]
+    else:
+        raise ultimo or RuntimeError('Gemini sem resposta')
+    if resp is None:
+        raise ultimo or RuntimeError('Gemini sem resposta')
     txt = resp['candidates'][0]['content']['parts'][0]['text']
     txt = re.sub(r'^```(json)?|```$', '', txt.strip()).strip()
     return json.loads(txt)
