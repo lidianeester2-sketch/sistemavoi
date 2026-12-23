@@ -33,6 +33,10 @@
     "api/editar-orcamento.py": {
       "maxDuration": 60,
       "includeFiles": "api/_orc/**"
+    },
+    "api/ml-buscar.py": {
+      "maxDuration": 30,
+      "includeFiles": "api/_orc/**"
     }
   }
 }
