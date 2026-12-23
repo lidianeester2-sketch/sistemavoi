@@ -874,6 +874,53 @@ input,select,textarea{border-radius:16px;border-width:1px;padding:11px 15px}
 .brandmark:hover .vlogo-anim .vl-o{animation:vlQuica .6s ease}
 @keyframes vlQuica{0%,100%{transform:none}35%{transform:translateY(-12px) scale(1.05)}65%{transform:translateY(2px) scale(.97,1.03)}}
 @media (prefers-reduced-motion:reduce){.vlogo-anim *{animation:none!important}}
+
+/* correções do editor automático */
+.modal:has(#edw-res .edw-corr){max-width:720px}
+.edw-corr{margin-top:12px;border:1px solid var(--border);border-radius:20px;padding:12px 16px;background:var(--surface-2)}
+.edw-corr summary{cursor:pointer;font-weight:800;color:var(--navy)}
+.edw-sec{margin:12px 0}.edw-sec > b{display:block;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.edw-linha{margin-bottom:6px}.edw-linha input{padding:8px 12px;font-weight:600}.edw-linha small{display:block;color:var(--muted);font-size:11.5px;margin:2px 0 0 12px}
+
+/* ── SININHO DE NOTIFICAÇÕES ─────────────────────────── */
+.notif-wrap{position:relative;margin-left:auto}
+.topbar .notif-wrap + .top-av{margin-left:0}
+.notif-btn{position:relative;width:42px;height:42px;border-radius:50%;border:0;background:var(--surface-2);color:var(--navy);display:grid;place-items:center;cursor:pointer;transition:background .15s}
+.notif-btn:hover{background:#e3efed}
+.notif-btn.tem svg{animation:sinoBalanca 2.4s ease-in-out 1}
+@keyframes sinoBalanca{0%,60%,100%{transform:rotate(0)}10%{transform:rotate(14deg)}20%{transform:rotate(-12deg)}30%{transform:rotate(8deg)}40%{transform:rotate(-5deg)}}
+.notif-n{position:absolute;top:-2px;right:-2px;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:var(--gs-orange);color:#fff;font-size:11px;font-weight:800;display:grid;place-items:center;box-shadow:0 0 0 2px #fff}
+.notif-pop{position:absolute;right:0;top:calc(100% + 10px);width:360px;max-width:calc(100vw - 24px);max-height:70vh;overflow:auto;background:#fff;border-radius:24px;box-shadow:0 18px 50px rgba(11,54,64,.18);padding:10px;z-index:60}
+.notif-cab{display:flex;align-items:center;justify-content:space-between;padding:6px 10px 10px;color:var(--navy)}
+.notif-item{display:flex;gap:12px;padding:12px;border-radius:18px}
+.notif-item:hover{background:var(--surface-2)}
+.notif-item.lida{opacity:.6}
+.notif-ic{font-size:20px;line-height:1.2}
+.notif-tx{flex:1;min-width:0}.notif-tx b{display:block;font-size:13.5px;color:var(--text)}.notif-tx small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
+.notif-ac{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.notif-link{background:transparent!important;border-color:transparent!important;box-shadow:none!important;color:var(--muted)}
+.notif-link:hover{color:var(--navy)}
+.notif-sub{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:12px 12px 4px}
+.notif-vazio{padding:22px 12px;text-align:center;color:var(--muted)}
+.search{margin-left:0}
+@media (max-width:860px){
+  .notif-btn{background:rgba(255,255,255,.16);color:#fff;width:38px;height:38px}
+  .notif-n{box-shadow:0 0 0 2px var(--brand)}
+  .topbar .notif-wrap{margin-left:auto}
+  .notif-pop{position:fixed;right:12px;left:12px;top:70px;width:auto}
+}
+@media (prefers-reduced-motion:reduce){.notif-btn.tem svg{animation:none}}
+
+/* barra de progresso do editor */
+.edw-prog{margin:10px 0 6px;padding:12px 14px;border-radius:18px;background:var(--surface-2)}
+.edw-prog-top{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:8px}
+.edw-prog-top b{color:var(--brand)}
+.edw-prog-bar{height:10px;border-radius:999px;background:#dfeceb;overflow:hidden}
+.edw-prog-bar i{display:block;height:100%;width:0;border-radius:999px;background:var(--grad-btn);transition:width .25s ease;
+  background-size:200% 100%;background-image:linear-gradient(90deg,#0f766e,#2dd4bf,#0f766e);animation:progBrilho 1.6s linear infinite}
+@keyframes progBrilho{from{background-position:200% 0}to{background-position:0 0}}
+.edw-prog.fim .edw-prog-bar i{animation:none;background:var(--green)}
+.edw-prog.erro .edw-prog-bar i{animation:none;background:var(--red)}
 </style>
 </head>
 <body>
@@ -928,6 +975,13 @@ input,select,textarea{border-radius:16px;border-width:1px;padding:11px 15px}
       <button class="hamb" onclick="toggleMenu(true)" aria-label="Menu"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
       <div><h1 id="page-title">—</h1><div class="sub" id="page-sub"></div></div>
       <button class="btn btn-brand hidden" id="btn-sino" onclick="pedirPermissaoAlertas()" title="Ligar o som e as notificações de chegada">🔔 Ativar alertas</button>
+      <div class="notif-wrap" id="notif-wrap">
+        <button class="notif-btn" id="notif-btn" onclick="alternarNotificacoes(event)" aria-label="Notificações" title="Notificações">
+          <svg class="i" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+          <span class="notif-n hidden" id="notif-n">0</span>
+        </button>
+        <div class="notif-pop hidden" id="notif-pop" onclick="event.stopPropagation()"></div>
+      </div>
       <button class="top-av" onclick="abrirPerfil()" aria-label="Meu perfil"><span class="avatar" id="top-av">?</span></button>
       <div class="search">
         <input id="busca-global" placeholder="Buscar protocolo, veículo, placa…" autocomplete="off" oninput="buscaGlobal(this.value)" onfocus="buscaGlobal(this.value)" />
@@ -1374,8 +1428,66 @@ async function carregarComAntigos(desde){
 }
 
 // ─── RENDER ───────────────────────────────────────────────────────
+// ─── SININHO DE NOTIFICAÇÕES ───────────────────────────────────────
+// Junta os avisos do sistema num lugar só. Cada aviso pode ser dispensado; ele só volta se mudar
+// (ex.: nova importação do SGS ou mais dias sem backup). A escolha fica guardada neste aparelho.
+function notifDispensadas(){ try { return JSON.parse(localStorage.getItem('voi-notif-ok') || '{}'); } catch(e) { return {}; } }
+function listaNotificacoes(){
+  const L = [];
+  if (typeof eu === 'undefined' || !eu) return L;
+  const n = sgsSemData?.lista?.length || 0;
+  if (eu.gestorReal && n) L.push({ id:'sgs', versao: (sgsSemData.em || '') + '|' + n, icone:'⚠️',
+    titulo: `${n} processo(s) do SGS sem data de recebimento`, texto: `Última importação ${fmtDT(sgsSemData.em)}.`,
+    acao:['Ver lista', "irPara('importar-demandas')"] });
+  if (eu.gestorReal && backupDias !== null) L.push({ id:'backup', versao: String(Math.floor(Math.max(backupDias, 0) / 7)), icone:'💾',
+    titulo: backupDias < 0 ? 'Ainda não foi feito nenhum backup do VOI' : `Faz ${backupDias} dias desde o último backup`,
+    texto:'Recomendado: um por semana.', acao:['Fazer backup agora', "irPara('backup')"] });
+  const atras = (processos || []).filter(p => !['liberado','cancelado'].includes(p.status) && corPrazo(p) === 'atrasado').length;
+  if (atras) L.push({ id:'atrasados', versao: diaSP(new Date()) + '|' + atras, icone:'⏰',
+    titulo: `${atras} processo(s) atrasado(s)`, texto:'Passaram do prazo e ainda estão em aberto.', acao:['Ver', "irPara('vencimentos')"] });
+  const ok = notifDispensadas();
+  L.forEach(x => x.lida = ok[x.id] === x.versao);
+  return L;
+}
+function atualizarNotificacoes(){
+  const b = document.getElementById('notif-n'); if (!b) return;
+  const L = listaNotificacoes(), novas = L.filter(x => !x.lida).length;
+  b.textContent = novas > 9 ? '9+' : novas; b.classList.toggle('hidden', !novas);
+  document.getElementById('notif-btn')?.classList.toggle('tem', !!novas);
+  if (!document.getElementById('notif-pop')?.classList.contains('hidden')) desenharNotificacoes();
+}
+function desenharNotificacoes(){
+  const pop = document.getElementById('notif-pop'), L = listaNotificacoes();
+  const item = x => `<div class="notif-item ${x.lida ? 'lida' : ''}"><span class="notif-ic">${x.icone}</span>
+      <div class="notif-tx"><b>${esc(x.titulo)}</b><small>${esc(x.texto)}</small>
+      <div class="notif-ac">${x.acao ? `<button class="btn btn-sm" onclick="fecharNotificacoes();${x.acao[1]}">${esc(x.acao[0])}</button>` : ''}
+      ${x.lida ? `<button class="btn btn-sm notif-link" onclick="dispensarNotificacao('${x.id}', null)">Mostrar de novo</button>`
+               : `<button class="btn btn-sm notif-link" onclick="dispensarNotificacao('${x.id}', '${esc(x.versao)}')">Dispensar</button>`}</div></div></div>`;
+  const novas = L.filter(x => !x.lida), lidas = L.filter(x => x.lida);
+  pop.innerHTML = `<div class="notif-cab"><b>Notificações</b>${novas.length > 1 ? `<button class="btn btn-sm notif-link" onclick="dispensarTodas()">Dispensar todas</button>` : ''}</div>
+    ${novas.length ? novas.map(item).join('') : '<div class="notif-vazio">Nada novo por aqui 🎉</div>'}
+    ${lidas.length ? `<div class="notif-sub">Dispensadas</div>${lidas.map(item).join('')}` : ''}`;
+}
+function alternarNotificacoes(ev){
+  ev && ev.stopPropagation();
+  const pop = document.getElementById('notif-pop'), abrir = pop.classList.contains('hidden');
+  if (abrir) { desenharNotificacoes(); pop.classList.remove('hidden'); setTimeout(() => document.addEventListener('click', fecharNotificacoes, { once:true }), 0); }
+  else fecharNotificacoes();
+}
+function fecharNotificacoes(){ document.getElementById('notif-pop')?.classList.add('hidden'); }
+function dispensarNotificacao(id, versao){
+  const ok = notifDispensadas(); if (versao === null) delete ok[id]; else ok[id] = versao;
+  try { localStorage.setItem('voi-notif-ok', JSON.stringify(ok)); } catch(e) {}
+  atualizarNotificacoes(); desenharNotificacoes();
+}
+function dispensarTodas(){
+  const ok = notifDispensadas(); listaNotificacoes().forEach(x => ok[x.id] = x.versao);
+  try { localStorage.setItem('voi-notif-ok', JSON.stringify(ok)); } catch(e) {}
+  atualizarNotificacoes(); desenharNotificacoes();
+}
 function render(){
   if (MODO_TV) return renderTv();
+  setTimeout(atualizarNotificacoes, 0);
   const v = document.getElementById('view');
   if (!abaAtual) { v.innerHTML = `<div class="empty">Seu usuário ainda não tem nenhum papel (regulador, revisor, gestor ou supervisor). Fale com a gestão.</div>`; return; }
   const filaN = processos.filter(p => p.status === 'fila').length;
@@ -1775,9 +1887,10 @@ async function impSgsExecutar(){
   if (falhas.length) document.getElementById('imp-sgs-res')?.insertAdjacentHTML('afterbegin', `<div class="aviso" style="margin-bottom:12px"><b>⚠ ${falhas.length} não entraram:</b><br>${falhas.map(esc).join('<br>')}</div>`);
 }
 // Aviso na Visão geral: processos do SGS sem data de recebimento
-function avisoSgsSemData(){
+function avisoSgsSemData(soCarregar){
   if (!eu.gestorReal) return '';
-  if (siglasMapa === null) { setTimeout(async () => { await carregarSiglas(); if (abaAtual === 'geral') render(); }, 0); return ''; }
+  if (siglasMapa === null) { setTimeout(async () => { await carregarSiglas(); if (abaAtual === 'geral') render(); atualizarNotificacoes(); }, 0); return ''; }
+  if (soCarregar) return '';   // o aviso agora fica no sininho
   const n = sgsSemData?.lista?.length || 0;
   return n ? `<div class="aviso" style="margin-bottom:14px">⚠ <b>${n} processo(s) do SGS sem data de recebimento</b> (última importação ${fmtDT(sgsSemData.em)}). <button class="btn btn-sm" onclick="irPara('importar-demandas')">Ver lista</button></div>` : '';
 }
@@ -5790,7 +5903,7 @@ const TABELAS_BACKUP = [
   ['perfis','nome'], ['feriados','data'], ['ausencias','id'], ['motivos_pendencia','id'], ['relatorio_textos','periodo'], ['configuracoes','chave'],
   ['processo_log','id'], ['cotacao_planilhas','processo_id'], ['metas_historico','id'], ['analises','id'], ['analise_eventos','id'],
 ];
-let ultimoBackup = null, backupRodando = false;
+let ultimoBackup = null, backupRodando = false, backupDias = null;
 async function carregarUltimoBackup(){
   const { data } = await sb.from('configuracoes').select('valor').eq('chave', 'ultimo_backup').maybeSingle();
   try { ultimoBackup = data?.valor ? JSON.parse(data.valor) : null; } catch { ultimoBackup = null; }
@@ -5801,9 +5914,10 @@ async function lembreteBackup(){
   if (!eu?.gestorReal) return;
   const ub = await carregarUltimoBackup(), d = diasDesde(ub?.em);
   document.getElementById('aviso-backup')?.remove();
-  if (d !== null && d < 7) return;
-  let adiado = ''; try { adiado = localStorage.getItem('voi_backup_adiar') || ''; } catch(e) {}
-  if (adiado === diaSP(new Date())) return;
+  if (d !== null && d < 7) { backupDias = null; atualizarNotificacoes(); return; }
+  backupDias = d === null ? -1 : d;
+  atualizarNotificacoes();
+  return;
   const el = document.createElement('div'); el.id = 'aviso-backup'; el.className = 'aviso';
   el.innerHTML = `<b>💾 ${d === null ? 'Ainda não foi feito nenhum backup do VOI.' : `Faz ${d} dias desde o último backup.`}</b> Recomendado: um por semana. <button class="btn btn-sm" onclick="irPara('backup')">Fazer backup agora</button>
     <button class="btn btn-sm" style="background:transparent;box-shadow:none" onclick="adiarBackup()">Lembrar amanhã</button>`;
@@ -6154,7 +6268,7 @@ async function editarProcesso(id){
 }
 function abrirEditorWord(id){
   const p = id ? processos.find(x => x.id === id) : null;
-  EDW = { id: id || null, protocolo: p ? p.protocolo : '' };
+  EDW = { id: id || null, protocolo: p ? p.protocolo : '', dic: null };
   modal(`<h3>Editar Word automático</h3>
     <div class="sub">${p ? esc(p.protocolo) + ' — ' : ''}suba o Word (.docx) que veio da regulação. O VOI devolve o Word editado no modelo do cliente e a lista do que conferir. Confira sempre antes de enviar.</div>
     <div class="field"><label for="edw-arq">Word da regulação *</label><input type="file" id="edw-arq" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></div>
@@ -6170,42 +6284,128 @@ function abrirEditorWord(id){
     <div class="err" id="edw-err"></div>
     <div id="edw-res"></div>
     <div class="modal-actions"><button class="btn" onclick="fecharModal()">Fechar</button>
-    <button class="btn btn-primary" id="edw-ok" onclick="rodarEditorWord()">Editar</button></div>`);
+    <button class="btn btn-primary" id="edw-ok" onclick="rodarEditorWord(false)">Editar</button></div>`);
 }
-async function rodarEditorWord(){
-  const f = document.getElementById('edw-arq').files[0];
+async function carregarDicionarioEdicao(){
+  try { const { data } = await sb.from('configuracoes').select('valor').eq('chave', 'edicao_nomes').maybeSingle();
+        EDW.dic = data?.valor ? JSON.parse(data.valor) : {}; } catch(e) { EDW.dic = {}; }
+}
+function arquivoBase64(f){
+  return new Promise((ok, erro) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = erro; r.readAsDataURL(f); });
+}
+async function rodarEditorWord(comAjustes){
+  const f = comAjustes ? EDW.arquivo : document.getElementById('edw-arq').files[0];
   const err = document.getElementById('edw-err'), res = document.getElementById('edw-res'), ok = document.getElementById('edw-ok');
-  err.textContent = ''; res.innerHTML = '';
+  err.textContent = '';
   if (!f) { err.textContent = 'Escolha o arquivo Word da regulação.'; return; }
   if (!/\.docx$/i.test(f.name)) { err.textContent = 'O arquivo precisa ser .docx (se for .doc antigo, abra no Word e salve como .docx).'; return; }
-  if (f.size > 4 * 1024 * 1024) { err.textContent = 'Arquivo maior que 4 MB.'; return; }
-  ok.disabled = true; ok.textContent = 'Editando…';
+  if (f.size > 3 * 1024 * 1024) { err.textContent = 'Arquivo maior que 3 MB.'; return; }
+  EDW.arquivo = f;
+  const usarIaJa = !comAjustes && document.getElementById('edw-ia').checked;
+  const prog = iniciarProgressoEditor(usarIaJa);
+  const botoes = [ok, document.getElementById('edw-de-novo')].filter(Boolean);
+  botoes.forEach(b => { b.disabled = true; b.dataset.t = b.textContent; b.textContent = 'Editando…'; });
   try {
+    if (!EDW.dic) await carregarDicionarioEdicao();
+    let ajustes = null;
+    if (comAjustes) {
+      ajustes = lerCorrecoes();
+      if (document.getElementById('edw-lembrar')?.checked) await salvarCorrecoesNomes(ajustes._lembrar);
+      delete ajustes._lembrar;
+    }
     const { data: { session } } = await sb.auth.getSession();
-    const q = new URLSearchParams({ ia: document.getElementById('edw-ia').checked ? '1' : '0' });
+    // ao editar de novo com correções, a IA não roda: ficam as suas correções e o que ela já tinha feito
+    const usarIa = !comAjustes && document.getElementById('edw-ia').checked;
+    const q = new URLSearchParams({ ia: usarIa ? '1' : '0' });
     const mod = document.getElementById('edw-mod').value; if (mod) q.set('modelo', mod);
-    const r = await fetch('/api/editar-orcamento?' + q, { method: 'POST', body: f,
-      headers: { 'Content-Type': 'application/octet-stream', 'Authorization': 'Bearer ' + (session ? session.access_token : '') } });
+    const corpo = JSON.stringify({ docx: await arquivoBase64(f), ajustes, dicionario: EDW.dic || {} });
+    const r = await fetch('/api/editar-orcamento?' + q, { method: 'POST', body: corpo,
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (session ? session.access_token : '') } });
     let J; try { J = await r.json(); } catch(e) { J = { erro: 'Resposta inválida do servidor (' + r.status + ').' }; }
-    if (!r.ok || J.erro) { err.textContent = J.erro || ('Erro ' + r.status); return; }
-    const bin = atob(J.docx), u8 = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-    const url = URL.createObjectURL(new Blob([u8], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
-    const dig = s => String(s || '').replace(/\D/g, '');
-    const evento = (J.arquivo || '').split(' - ')[0];
-    const confere = !EDW.protocolo || dig(evento).includes(dig(EDW.protocolo).slice(-5));
-    res.innerHTML = `
-      ${!confere ? `<div class="aviso">O evento do Word (<b>${esc(evento)}</b>) não parece ser o deste processo (<b>${esc(EDW.protocolo)}</b>). Confira se subiu o arquivo certo.</div>` : ''}
-      <div class="aviso" style="background:var(--green-bg,#e7f6ec);color:#14532d"><b>${esc(J.arquivo)}</b><br>
-        ${esc(J.cliente)} · modelo ${esc(J.modelo)} · ${esc(J.titulo)}${J.ia ? ' · revisado com IA' : ' · só regras automáticas'}<br>
-        M.O <b>R$${esc(J.totais.mao_de_obra)}</b> · Peças <b>R$${esc(J.totais.pecas)}</b> · Total <b>R$${esc(J.totais.total)}</b></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><a class="btn btn-brand" href="${url}" download="${esc(J.arquivo)}">Baixar Word editado</a>
-      ${EDW.id ? `<button class="btn" onclick="abrirConcluirEdicao(${EDW.id})">Conferi, concluir edição</button>` : ''}</div>
-      ${J.avisos.length ? `<div class="field"><label>Para conferir</label><ul style="margin:4px 0 0 18px;font-size:13.5px">${J.avisos.map(a => `<li>${esc(a)}</li>`).join('')}</ul></div>` : ''}
-      ${J.nomes.length ? `<details style="font-size:13px;margin-top:6px"><summary>Nomes das peças alterados (${J.nomes.length})</summary><ul style="margin:4px 0 0 18px">${J.nomes.map(([a,b]) => `<li>${esc(a)} → <b>${esc(b)}</b></li>`).join('')}</ul></details>` : ''}`;
+    if (!r.ok || J.erro) { prog.parar(false); err.textContent = J.erro || ('Erro ' + r.status); return; }
+    prog.parar(true);
+    if (comAjustes && EDW.ultimo) { J.ia = EDW.ultimo.ia; J.ia_modelo = EDW.ultimo.ia_modelo; }
+    EDW.ultimo = J;
+    mostrarResultadoEditor(J, comAjustes);
   } catch(e) {
+    prog.parar(false);
     err.textContent = 'Não consegui falar com o servidor. Verifique a internet e tente de novo.';
-  } finally { ok.disabled = false; ok.textContent = 'Editar de novo'; }
+  } finally { botoes.forEach(b => { b.disabled = false; b.textContent = b.id === 'edw-ok' ? 'Editar do zero' : 'Editar de novo com as correções'; }); }
+}
+// Barra de progresso da edição. O servidor não avisa em que passo está, então a barra segue o tempo
+// que cada passo costuma levar e só chega a 100% quando o Word volta.
+function iniciarProgressoEditor(comIa){
+  let box = document.getElementById('edw-prog');
+  if (!box) { document.getElementById('edw-err').insertAdjacentHTML('beforebegin', '<div id="edw-prog" class="edw-prog"><div class="edw-prog-top"><span id="edw-prog-t"></span><b id="edw-prog-p">0%</b></div><div class="edw-prog-bar"><i id="edw-prog-i"></i></div></div>'); box = document.getElementById('edw-prog'); }
+  box.classList.remove('hidden', 'erro', 'fim');
+  const total = comIa ? 30000 : 5000;
+  const passos = comIa
+    ? [[0,'Enviando o Word…'],[6,'Lendo o orçamento…'],[14,'Aplicando as regras…'],[24,'Revisando nomes e observações com a IA…'],[86,'Montando o Word editado…']]
+    : [[0,'Enviando o Word…'],[20,'Lendo o orçamento…'],[45,'Aplicando as regras…'],[75,'Montando o Word editado…']];
+  const t0 = Date.now(), T = document.getElementById('edw-prog-t'), P = document.getElementById('edw-prog-p'), I = document.getElementById('edw-prog-i');
+  const pinta = pct => { pct = Math.max(0, Math.min(100, pct)); I.style.width = pct + '%'; P.textContent = Math.floor(pct) + '%';
+    T.textContent = pct >= 100 ? 'Pronto!' : passos.filter(p => p[0] <= pct).pop()[1]; };
+  const tick = setInterval(() => { const x = (Date.now() - t0) / total; pinta(95 * (1 - Math.exp(-2.2 * x))); }, 200);
+  pinta(1);
+  return { parar(ok){ clearInterval(tick); if (ok) { pinta(100); box.classList.add('fim'); setTimeout(() => box.classList.add('hidden'), 1500); }
+                      else { box.classList.add('erro'); T.textContent = 'Não deu certo'; } } };
+}
+function mostrarResultadoEditor(J, corrigido){
+  const res = document.getElementById('edw-res');
+  const bin = atob(J.docx), u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  if (EDW.url) URL.revokeObjectURL(EDW.url);
+  EDW.url = URL.createObjectURL(new Blob([u8], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
+  const dig = s => String(s || '').replace(/\D/g, '');
+  const evento = (J.arquivo || '').split(' - ')[0];
+  const confere = !EDW.protocolo || dig(evento).includes(dig(EDW.protocolo).slice(-5));
+  const iaTxt = J.ia ? (J.ia_erro ? ' · IA falhou' : ' · revisado com IA' + (J.ia_modelo ? ' (' + esc(J.ia_modelo) + ')' : '')) : ' · só regras automáticas';
+  const campo = (id, val, orig) => `<div class="edw-linha"><input id="${id}" value="${esc(val)}" data-orig="${esc(val)}">${orig && orig.toUpperCase() !== val ? `<small>${esc(orig)}</small>` : ''}</div>`;
+  const secao = (titulo, html) => html ? `<div class="edw-sec"><b>${titulo}</b>${html}</div>` : '';
+  const S = J.secoes || {};
+  res.innerHTML = `
+    ${!confere ? `<div class="aviso">O evento do Word (<b>${esc(evento)}</b>) não parece ser o deste processo (<b>${esc(EDW.protocolo)}</b>). Confira se subiu o arquivo certo.</div>` : ''}
+    <div class="aviso" style="background:var(--green-bg,#e7f6ec);color:#14532d">${corrigido ? '<b>Editado de novo com as suas correções.</b><br>' : ''}<b>${esc(J.arquivo)}</b><br>
+      ${esc(J.cliente)} · modelo ${esc(J.modelo)} · ${esc(J.titulo)}${iaTxt}<br>
+      M.O <b>R$${esc(J.totais.mao_de_obra)}</b> · Peças <b>R$${esc(J.totais.pecas)}</b> · Total <b>R$${esc(J.totais.total)}</b></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><a class="btn btn-brand" href="${EDW.url}" download="${esc(J.arquivo)}">Baixar Word editado</a>
+    ${EDW.id ? `<button class="btn" onclick="abrirConcluirEdicao(${EDW.id})">Conferi, concluir edição</button>` : ''}</div>
+    ${J.ia_erro ? `<div class="small" style="margin-bottom:8px">Erro da IA: ${esc(J.ia_erro)}</div>` : ''}
+    ${J.avisos.length ? `<div class="field"><label>Para conferir</label><ul style="margin:4px 0 0 18px;font-size:13.5px">${J.avisos.map(a => `<li>${esc(a)}</li>`).join('')}</ul></div>` : ''}
+    <details class="edw-corr" ${corrigido ? 'open' : ''}><summary>Corrigir algo e editar de novo</summary>
+      <p class="small">Mude o que estiver errado e clique em <b>Editar de novo com as correções</b>. Embaixo de cada peça aparece o nome que veio da regulação.</p>
+      ${secao('Veículo', campo('edw-veic', J.veiculo || ''))}
+      ${secao('Substituição', (J.itens || []).map((it, i) => campo('edw-n-' + i, it.nome, it.original)).join(''))}
+      ${secao('Desmontagem / montagem', (S.desm || []).map((n, i) => campo('edw-desm-' + i, n)).join(''))}
+      ${secao('Reparação', (S.rep || []).map((n, i) => campo('edw-rep-' + i, n)).join(''))}
+      ${secao('Pintura', (J.pint || []).map((p, i) => `<div class="edw-linha"><input id="edw-pint-${i}" value="${esc(p[0])}" data-sup="${esc(p[1])}"><small>%Sup. ${esc(p[1])}</small></div>`).join(''))}
+      ${secao('Custos adicionais', (S.cust || []).map((n, i) => campo('edw-cust-' + i, n)).join(''))}
+      <div class="edw-sec"><b>Observações</b><span class="small">Uma por parágrafo (deixe uma linha em branco entre elas). Comece com "A peça:" ou "As peças:" para o rótulo sair em negrito.</span>
+        <textarea id="edw-obs" style="min-height:120px">${esc((J.obs || []).join('\n\n'))}</textarea></div>
+      <label class="small" style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="edw-lembrar" checked style="width:auto;margin:0"> Lembrar os nomes de peças corrigidos para os próximos orçamentos</label>
+      <div class="modal-actions"><button class="btn btn-primary" id="edw-de-novo" onclick="rodarEditorWord(true)">Editar de novo com as correções</button></div>
+    </details>`;
+}
+function lerCorrecoes(){
+  const J = EDW.ultimo || {}, aj = { nomes:{}, desm:{}, rep:{}, cust:{}, _lembrar:{} };
+  (J.itens || []).forEach((it, i) => {
+    const el = document.getElementById('edw-n-' + i); if (!el) return;
+    const v = el.value.trim().toUpperCase();
+    aj.nomes[i] = v;
+    if (v && v !== it.nome) aj._lembrar[it.original.trim().toUpperCase()] = v;
+  });
+  for (const k of ['desm','rep','cust']) ((J.secoes || {})[k] || []).forEach((n, i) => { const el = document.getElementById(`edw-${k}-${i}`); if (el) aj[k][i] = el.value.trim(); });
+  aj.pint_lista = (J.pint || []).map((p, i) => { const el = document.getElementById('edw-pint-' + i); return [el ? el.value.trim() : p[0], p[1]]; }).filter(p => p[0]);
+  const ve = document.getElementById('edw-veic'); if (ve) aj.veiculo = ve.value.trim();
+  const ob = document.getElementById('edw-obs'); if (ob) aj.obs = ob.value.split(/\n\s*\n/).map(t => t.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean);
+  return aj;
+}
+async function salvarCorrecoesNomes(novos){
+  if (!novos || !Object.keys(novos).length) return;
+  EDW.dic = Object.assign({}, EDW.dic || {}, novos);
+  const { error } = await sb.from('configuracoes').upsert({ chave:'edicao_nomes', valor: JSON.stringify(EDW.dic) });
+  toast(error ? 'As correções valem para este Word, mas não consegui salvar para os próximos (' + error.message + ').'
+              : Object.keys(novos).length + ' correção(ões) de nome salvas para os próximos orçamentos ✓');
 }
 
 // ─── REVISÃO ────────────────────────────────────────────────────
@@ -6807,7 +7007,7 @@ function viewGeral(){
   return `<div class="toolbar"><span class="small">Atualizado às ${new Intl.DateTimeFormat('pt-BR',{timeZone:TZ,hour:'2-digit',minute:'2-digit'}).format(new Date())} · <span class="txt-atualiza">${textoAtualiza()}</span></span>
       ${eu.e_gestor?'<button class="btn btn-primary" onclick="abrirNovo()">+ Novo processo</button>':''}</div>
 
-    ${avisoSgsSemData()}
+    ${avisoSgsSemData(true)}
     <div class="sec-t">Resumo de hoje</div>
     <div class="ov-cards">${resumo}</div>
 
