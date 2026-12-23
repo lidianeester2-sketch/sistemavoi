@@ -6063,11 +6063,11 @@ function acoesEdicao(p){
   if (p.status === 'pendente') return btnRetomar(p);
   // um botão principal por etapa: aguardando → Iniciar; em edição → Concluir. Devolver e Pendente ficam no "⋯"
   const devolver = `<button class="btn btn-sm" onclick="abrirDevolverEdicao(${p.id})">Devolver ao regulador</button>`;
-  const editorWord = `<button class="btn btn-sm" onclick="abrirEditorWord(${p.id})">Editar Word automático</button>`;
+  // chegou para a edição: o botão principal é "Editar" (inicia a edição e já abre a janela para subir o Word)
   if (p.status === 'regulado')
-    return `<button class="btn btn-sm btn-brand" onclick="acao('iniciar_edicao',${p.id},'Edição iniciada')">Iniciar edição</button>`
-      + menuMais(`<button class="btn btn-sm" onclick="abrirConcluirEdicao(${p.id})">Concluir edição direto</button>${editorWord}${devolver}${btnPendGestor(p)}`);
-  return `<button class="btn btn-sm btn-brand" onclick="abrirConcluirEdicao(${p.id})">Concluir edição</button>` + editorWord + menuMais(devolver + btnPendGestor(p));
+    return `<button class="btn btn-sm btn-brand" onclick="editarProcesso(${p.id})">Editar</button>`
+      + menuMais(`<button class="btn btn-sm" onclick="acao('iniciar_edicao',${p.id},'Edição iniciada')">Iniciar sem subir o Word</button><button class="btn btn-sm" onclick="abrirConcluirEdicao(${p.id})">Concluir edição direto</button>${devolver}${btnPendGestor(p)}`);
+  return `<button class="btn btn-sm" onclick="abrirEditorWord(${p.id})">Editar</button><button class="btn btn-sm btn-brand" onclick="abrirConcluirEdicao(${p.id})">Concluir edição</button>` + menuMais(devolver + btnPendGestor(p));
 }
 function viewEdicao(){
   const emEd = processos.filter(p => p.status === 'em_edicao').sort(ordenarChegadaEtapa('edicao_inicio_em'));
@@ -6120,6 +6120,16 @@ async function devolverEdicao(id){
 // Sobe o Word da regulação, recebe o Word editado no modelo do cliente e a lista do que conferir.
 // Placa, chassi e nomes não vão para a IA: o servidor manda para o Gemini só peças e observações.
 let EDW = null;
+async function editarProcesso(id){
+  const p = processos.find(x => x.id === id);
+  if (p && p.status === 'regulado') {
+    const { error } = await sb.rpc('iniciar_edicao', { p_id:id });
+    if (error) return toast(error.message);
+    p.status = 'em_edicao';
+    toast('Edição iniciada'); carregar();
+  }
+  abrirEditorWord(id);
+}
 function abrirEditorWord(id){
   const p = id ? processos.find(x => x.id === id) : null;
   EDW = { id: id || null, protocolo: p ? p.protocolo : '' };
@@ -6167,7 +6177,8 @@ async function rodarEditorWord(){
       <div class="aviso" style="background:var(--green-bg,#e7f6ec);color:#14532d"><b>${esc(J.arquivo)}</b><br>
         ${esc(J.cliente)} · modelo ${esc(J.modelo)} · ${esc(J.titulo)}${J.ia ? ' · revisado com IA' : ' · só regras automáticas'}<br>
         M.O <b>R$${esc(J.totais.mao_de_obra)}</b> · Peças <b>R$${esc(J.totais.pecas)}</b> · Total <b>R$${esc(J.totais.total)}</b></div>
-      <a class="btn btn-brand" href="${url}" download="${esc(J.arquivo)}" style="display:inline-block;margin-bottom:10px">Baixar Word editado</a>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><a class="btn btn-brand" href="${url}" download="${esc(J.arquivo)}">Baixar Word editado</a>
+      ${EDW.id ? `<button class="btn" onclick="abrirConcluirEdicao(${EDW.id})">Conferi, concluir edição</button>` : ''}</div>
       ${J.avisos.length ? `<div class="field"><label>Para conferir</label><ul style="margin:4px 0 0 18px;font-size:13.5px">${J.avisos.map(a => `<li>${esc(a)}</li>`).join('')}</ul></div>` : ''}
       ${J.nomes.length ? `<details style="font-size:13px;margin-top:6px"><summary>Nomes das peças alterados (${J.nomes.length})</summary><ul style="margin:4px 0 0 18px">${J.nomes.map(([a,b]) => `<li>${esc(a)} → <b>${esc(b)}</b></li>`).join('')}</ul></details>` : ''}`;
   } catch(e) {
