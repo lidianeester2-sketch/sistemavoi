@@ -102,6 +102,24 @@ def logo_do_cabecalho(data):
                     b = z.read(p)
                     if best is None or len(b) > len(best[1]):
                         best = (p, b)
+    if best:
+        return best
+    # sem logo no cabeçalho: imagem no corpo, antes do título (21886-3AV traz o logo da ASVIC assim)
+    try:
+        doc = z.read('word/document.xml').decode('utf8', 'ignore')
+        rels = z.read('word/_rels/document.xml.rels').decode('utf8', 'ignore')
+        mapa = dict(re.findall(r'Id="([^"]+)"[^>]*Target="(media/[^"]+)"', rels))
+        mapa.update({k: v for v, k in re.findall(r'Target="(media/[^"]+)"[^>]*Id="([^"]+)"', rels)})
+        corte = doc.find('ORÇAMENTO')
+        for rid in re.findall(r'r:embed="([^"]+)"', doc[:corte if corte > 0 else len(doc)]):
+            tgt = mapa.get(rid)
+            if not tgt or not re.search(r'\.(png|jpe?g|gif|bmp)$', tgt, re.I):
+                continue
+            b = z.read('word/' + tgt)
+            if len(b) > 1500 and (best is None or len(b) > len(best[1])):
+                best = ('word/' + tgt, b)
+    except KeyError:
+        pass
     return best
 
 

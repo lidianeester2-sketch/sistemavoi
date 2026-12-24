@@ -69,22 +69,36 @@ def _resumo(res, D, chaves, setor_antes='Mat. Pint.'):
 
 def _obs_paragrafos(d, D, primeiro_forn):
     """Remove observações de exemplo do modelo e insere as do orçamento depois do texto do fornecimento."""
+    modelo_nota = None
     for p in list(d.paragraphs):
         if p.text.startswith(('As peças', 'A peça', 'O serviço', 'Os serviços')):
+            if modelo_nota is None:
+                modelo_nota = copy.deepcopy(p._p)
             prev = p._p.getprevious()
             p._p.getparent().remove(p._p)
             if prev is not None and prev.tag == W + 'p' and not txt(prev).strip() and not list(prev.iter(V)):
                 prev.getparent().remove(prev)
     ps = d.paragraphs
     forn = [p for p in ps if p.text.startswith(('FO', 'OF'))]
-    if not forn:
-        return
-    ultimo = forn[-1]
-    blank = ultimo._p.getprevious()
-    anchor = ultimo._p
+    if forn:
+        proto, anchor = forn[-1]._p, forn[-1]._p
+    else:
+        # sem peça o texto do fornecimento sai; as observações vão logo depois do título OBSERVAÇÃO
+        # (antes elas se perdiam — 21886-3AV)
+        tit = next((p for p in ps if p.text.startswith('OBSERVA')), None)
+        if tit is None or (modelo_nota is None and not D['obs']):
+            return
+        if modelo_nota is not None:
+            proto = modelo_nota
+        else:   # o modelo não tem nota de exemplo: copia o título sem o sublinhado
+            proto = copy.deepcopy(tit._p)
+            for u in list(proto.iter(W + 'u')):
+                u.getparent().remove(u)
+        anchor = tit._p
+    blank = proto.getprevious() if forn else None
     for note in D['obs']:
-        b = copy.deepcopy(blank) if blank is not None and not txt(blank).strip() else d.element.makeelement(W + 'p', {})
-        np_ = copy.deepcopy(ultimo._p)
+        b = copy.deepcopy(blank) if blank is not None and not txt(blank).strip() and not list(blank.iter(V)) else d.element.makeelement(W + 'p', {})
+        np_ = copy.deepcopy(proto)
         rebuild(np_, note)
         anchor.addnext(b); b.addnext(np_); anchor = np_
 
@@ -92,6 +106,9 @@ def _obs_paragrafos(d, D, primeiro_forn):
 def _titulo_obs(d, n_paragrafos):
     for p in d.paragraphs:
         if p.text.startswith('OBSERVA'):
+            if n_paragrafos == 0:   # sem peça e sem observação: tira o título (a Lidi tirou no 17908-0PB)
+                p._p.getparent().remove(p._p)
+                return
             rs = [r for r in p.runs if r.text.strip(':') ]
             rs[0].text = 'OBSERVAÇÕES:' if n_paragrafos > 1 else 'OBSERVAÇÃO:'
             for r in rs[1:]:
@@ -311,7 +328,11 @@ def movimento(D, n_blank=3):
     cell = obs.find(W + 'tr').find(W + 'tc')
     ps = cell.findall(W + 'p')
     title, blank_p, fo, note_proto, date_p = ps[0], ps[1], ps[2], ps[4], ps[-1]
-    rebuild(title, [('OBSERVAÇÕES:' if (len(D['obs']) + (1 if D['sub'] else 0)) > 1 else 'OBSERVAÇÃO:', True)])
+    n_obs = len(D['obs']) + (1 if D['sub'] else 0)
+    if n_obs:
+        rebuild(title, [('OBSERVAÇÕES:' if n_obs > 1 else 'OBSERVAÇÃO:', True)])
+    else:
+        cell.remove(title)
     for p in ps[3:-1]:
         cell.remove(p)
     anchor = fo

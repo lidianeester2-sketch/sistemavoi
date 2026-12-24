@@ -76,7 +76,7 @@ class handler(BaseHTTPRequestHandler):
         if n <= 0 or n > MAX_BYTES:
             return self._json(400, {'erro': 'Mande o arquivo Word (.docx) da regulação, até 3 MB.'})
         data = self.rfile.read(n)
-        ajustes, dicionario = None, None
+        ajustes, dicionario, nome, placa_voi = None, None, None, None
         if (self.headers.get('Content-Type') or '').startswith('application/json'):
             # nova edição com correções: {docx (base64), ajustes, dicionario}
             try:
@@ -84,6 +84,8 @@ class handler(BaseHTTPRequestHandler):
                 data = base64.b64decode(J.get('docx') or '')
                 ajustes = J.get('ajustes')
                 dicionario = J.get('dicionario')
+                nome = str(J.get('nome_arquivo') or '')[:200]
+                placa_voi = str(J.get('placa_voi') or '')[:12]
             except Exception:
                 return self._json(400, {'erro': 'Pedido inválido.'})
         if data[:2] != b'PK':
@@ -95,7 +97,7 @@ class handler(BaseHTTPRequestHandler):
             modelo = None
         try:
             out, info = editar(data, ia=revisar_com_gemini if usar_ia else None, forcar_modelo=modelo,
-                               ajustes=ajustes, dicionario=dicionario)
+                               ajustes=ajustes, dicionario=dicionario, nome_arquivo=nome, placa_voi=placa_voi)
         except ValueError as e:
             return self._json(422, {'erro': str(e)})
         except Exception as e:

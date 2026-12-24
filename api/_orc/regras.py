@@ -1,3 +1,4 @@
+import os
 """Transforma o que foi lido do original (parse.py) no dicionário D dos montadores,
 aplicando as regras de edição. Junta também a lista do que conferir."""
 import re, datetime
@@ -6,12 +7,13 @@ from base import width, evento_parts
 
 CLIENTES = {
     '': ('Mobili', 'mobili'), 'PB': ('Protebem', 'associacoes'), 'GR': ('GRAM', 'associacoes'),
+    'PR': ('Promise', 'associacoes'), 'SY': ('Sygma', 'associacoes'),
     'AV': ('ASVIC', 'associacoes'), 'CV': ('Carvig', 'associacoes'), 'LE': ('LIKE', 'associacoes'),
     'PS': ('Proo Seguros', 'associacoes'), 'MM': ('Movimento Mais Brasil', 'movimento'),
     'MV': ('Moove Proteção Veicular', 'associacoes'),
 }
 # altura do logo no cabeçalho (EMU), como nas edições da Lidi
-LOGO_ALTURA = {'AV': 887186, 'PB': 694394, 'GR': 500000, 'LE': 450000, 'PS': 600000, 'CV': 654685, 'MV': 600000}
+LOGO_ALTURA = {'AV': 887186, 'PB': 694394, 'GR': 500000, 'LE': 450000, 'PS': 600000, 'CV': 654685, 'MV': 600000, 'PR': 700000, 'SY': 800000}
 TEMPLATE = {'PB': 'protebem', 'CV': 'carvig'}
 DIAS = ['Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado', 'Domingo']
 MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro',
@@ -53,14 +55,34 @@ def sufixo(evento):
     return (m.group(1) or '') if m else None
 
 
+ROMANO = {'1': '', '2': 'II', '3': 'III', '4': 'IV', '5': 'V', 'I': '', 'II': 'II', 'III': 'III', 'IV': 'IV', 'V': 'V'}
+
+
+def _titulo_comp(ordem):
+    """Formato da Lidi (dez/2026): o número vem antes — "II ORÇAMENTO COMPLEMENTAR"."""
+    return ((ordem + ' ') if ordem else '') + 'ORÇAMENTO COMPLEMENTAR'
+
+
 def titulo(original):
     t = (original or '').upper().strip()
     if 'COMPLEMENT' in t:
-        rest = re.sub(r'.*COMPLEMENT\w*', '', t).strip()
-        return ('ORÇAMENTO COMPLEMENTAR ' + rest).strip()
+        m = re.search(r'(?<![A-Z])(IV|V|I{1,3}|\d)(?![A-Z])', re.sub(r'[()]', ' ', t))
+        return _titulo_comp(ROMANO.get(m.group(1), '') if m else '')
     if t.startswith('ORÇAMENTO'):
         return t
     return 'ORÇAMENTO'
+
+
+def titulo_pelo_arquivo(tit, nome):
+    """O "COMP" às vezes só está no nome do arquivo (ex.: A202611S21I_17908-0PB_COMP.docx)."""
+    n = re.sub(r'\.DOCX$', '', (nome or '').upper()).replace('_', ' ')
+    m = re.search(r'(?<![A-Z])COMP(?:L\w*)?(?![A-Z])\s*[-.]?\s*(IV|V|I{1,3}|\d)?(?![A-Z0-9])', n)
+    if not m:
+        return tit
+    ordem = ROMANO.get(m.group(1) or '', '')
+    if 'COMPLEMENT' in (tit or ''):
+        return tit if (not ordem or tit.split(' ')[0] in ('II', 'III', 'IV', 'V')) else _titulo_comp(ordem)
+    return _titulo_comp(ordem)
 
 
 def nome_arquivo(evento, tit):
@@ -147,11 +169,14 @@ def checar_chassi(chassi, ano, avisos, destaques, veiculo=''):
         cod = ANO_CHASSI.get(c[9])
         possiveis = {cod, cod - 30 if cod else None} if cod else set()
         if len(anos) == 1:
+            # O chassi só mostra o ano modelo; a fabricação pode ser o ano anterior (17908-0PB: 2012/2013).
+            # Por isso não completa mais: marca para a edição completar.
             if anos[0] in possiveis:
-                a = '%d/%d' % (anos[0], anos[0])
+                avisos.append('Ano/Modelo com um ano só (%s). O chassi indica ano modelo %d; a fabricação pode ser %d ou %d. '
+                              'Completar no Word ou em "Corrigir algo".' % (ano, anos[0], anos[0] - 1, anos[0]))
             else:
                 avisos.append('Ano/Modelo com um ano só (%s) e o chassi não confirma. Conferir.' % ano)
-                destaques.append(a)
+            destaques.append(a)
         elif len(anos) == 2 and possiveis and anos[1] not in possiveis:
             avisos.append('O 10º caractere do chassi (%s) não bate com o ano modelo %d. Conferir.' % (c[9], anos[1]))
             destaques.append(c)
@@ -416,8 +441,20 @@ def montar_D(R, agora=None, forcar_modelo=None):
         avisos.append('Moto: coluna Tempo da Substituição em branco. A cilindrada fica no nome do veículo.')
     if not R['natureza'] and mod == 'mobili':
         avisos.append('Original sem Natureza: usei "Natureza: COLISÃO".')
-    if not R.get('logo') and mod in ('associacoes', 'duplo') and cliente not in ('Protebem',):
-        avisos.append('O original não tem logo no cabeçalho: ficou o logo do modelo. Trocar pelo da %s.' % cliente)
+    if not R.get('logo') and mod in ('associacoes', 'duplo'):
+        # Nunca deixar o logo de outra associação (o modelo de associações vem com o da GRAM — 21886-3AV saiu assim).
+        # Sem logo no original: usa o logo salvo da associação; sem logo salvo: cabeçalho sem logo, e avisa.
+        arq = os.path.join(os.path.dirname(__file__), 'modelos', 'logos', '%s.png' % suf)
+        ja_no_modelo = suf == 'GR' or (mod == 'associacoes' and suf in TEMPLATE) or (mod == 'duplo' and suf == 'PB')
+        if os.path.exists(arq):   # logos oficiais que a Lidi mandou (24/12/2026)
+            D['logo'] = (arq, open(arq, 'rb').read())
+            avisos.append('O original não tem logo: usei o logo oficial da %s salvo no VOI.' % cliente)
+        elif ja_no_modelo:
+            pass
+        else:
+            vazio = os.path.join(os.path.dirname(__file__), 'modelos', 'logos', '_vazio.png')
+            D['logo'] = (vazio, open(vazio, 'rb').read())
+            avisos.append('O original não tem logo e não tenho o da %s: o cabeçalho saiu sem logo. Colocar o logo no Word.' % cliente)
     label = 'Natureza:' if mod == 'mobili' else 'Placa:'
     D['veiculo'] = escolher_veiculo(veiculo_candidatos(R['veiculo'], moto), D, label)
     if D['veiculo'] != veiculo_candidatos(R['veiculo'], moto)[0]:

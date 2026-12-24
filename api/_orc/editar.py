@@ -49,6 +49,8 @@ def escolher_brancos(D):
     n = linhas_estimadas(D)
     teto = {'movimento': 11, 'mobili': 6, 'associacoes': 9, 'duplo': 6}[D['modelo']]
     # cada ~4 linhas de conteúdo a mais tira uma linha em branco do topo
+    if n < 22:   # orçamento curto: desce para o meio da folha (a Lidi centralizou o 17908-0PB, n=15 → 23)
+        return min(26, teto + (22 - n) * 2), n
     return max(1, min(teto, teto - (n - 22) // 4)), n
 
 
@@ -89,15 +91,52 @@ def aplicar_ajustes(D, ajustes, dicionario):
             v = vals.get(str(i))
             if v is not None and str(v).strip():
                 row[0] = str(v).strip().upper()
+    if ajustes.get('titulo'):
+        import regras
+        D['titulo'] = regras.titulo(ajustes['titulo']) if 'COMPLEMENT' in str(ajustes['titulo']).upper() else str(ajustes['titulo']).strip().upper()
+        D['arquivo'] = regras.nome_arquivo(D['evento'], D['titulo'])
+    for k in ('placa', 'ano'):
+        v = str(ajustes.get(k) or '').strip().upper()
+        if v and v != D.get(k):
+            D['destaques'] = [x for x in D['destaques'] if x != D.get(k)]
+            D[k] = v
     if ajustes.get('veiculo'):
         D['veiculo'] = str(ajustes['veiculo']).strip().upper()
     if ajustes.get('obs') is not None:
         D['obs'] = [_nota_de_texto(t) for t in ajustes['obs'] if str(t).strip()]
 
 
-def editar(data, agora=None, ia=None, forcar_modelo=None, ajustes=None, dicionario=None):
+def conferir_placa(D, placa_voi):
+    """Placa: a regulação às vezes não traz (só Natureza — 21886-3AV) ou traz errada (NZN × NZW — 17908-0PB).
+    Usa a do processo no VOI quando falta e marca quando as duas não batem."""
+    import re
+    if D['modelo'] == 'mobili':   # Mobili usa Natureza no lugar da placa
+        return
+    norm = lambda x: re.sub(r'[^A-Z0-9]', '', (x or '').upper())
+    voi = norm(placa_voi)
+    fmt = (voi[:3] + '-' + voi[3:]) if len(voi) == 7 else (placa_voi or '').strip().upper()
+    if not norm(D.get('placa')):
+        if voi:
+            D['placa'] = fmt
+            D['avisos'].append('A regulação não traz a placa: usei a do processo no VOI (%s). Conferir.' % fmt)
+        else:
+            D['avisos'].append('A regulação não traz a placa. Preencher em "Corrigir algo".')
+    elif voi and norm(D['placa']) != voi:
+        D['avisos'].append('Placa da regulação (%s) diferente da do processo no VOI (%s). Conferir qual é a certa.' % (D['placa'], fmt))
+        D['destaques'].append(D['placa'])
+
+
+def editar(data, agora=None, ia=None, forcar_modelo=None, ajustes=None, dicionario=None, nome_arquivo=None, placa_voi=None):
     R = parse(data)
     D = montar_D(R, agora=agora, forcar_modelo=forcar_modelo)
+    if nome_arquivo:
+        import regras
+        t2 = regras.titulo_pelo_arquivo(D['titulo'], nome_arquivo)
+        if t2 != D['titulo']:
+            D['avisos'].append('Título "%s" tirado do nome do arquivo (%s). Conferir.' % (t2, nome_arquivo))
+            D['titulo'] = t2
+            D['arquivo'] = regras.nome_arquivo(D['evento'], t2)
+    conferir_placa(D, placa_voi)
     ia_erro = None
     if ia:
         try:
@@ -128,7 +167,7 @@ def editar(data, agora=None, ia=None, forcar_modelo=None, ajustes=None, dicionar
         'itens': [{'original': s['original'], 'nome': s['nome']} for s in D['sub']],
         'secoes': {k: [r[0] for r in (D.get(k) or [])] for k in ('desm', 'rep', 'cust')},
         'pint': [list(r) for r in D['pint']],
-        'veiculo': D['veiculo'],
+        'veiculo': D['veiculo'], 'placa': D.get('placa', ''), 'ano': D.get('ano', ''),
         'obs': [''.join(t for t, _ in o) for o in D['obs']],
         'ia_modelo': D.get('ia_usada'), 'ia_erro': ia_erro,
     }

@@ -1027,6 +1027,23 @@ body.side-mini .side-lema{display:none}
 .papeis-resumo{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
 .papeis-resumo span{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--surface-2);color:var(--navy)}
 .papeis-resumo em{font-size:12px;color:var(--muted)}
+
+/* acompanhamento */
+.ac-card{cursor:pointer;gap:6px}
+.ac-card.ac-off{opacity:.6}
+.ac-etapa{font-weight:700;color:var(--navy);margin-top:4px}
+.ac-barra{height:8px;border-radius:999px;background:#e3efed;overflow:hidden}.ac-barra i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#0f766e,#2dd4bf)}
+.modal:has(.ac-modal){max-width:760px}
+.ac-cred{display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:12px 16px;border-radius:18px;background:var(--surface-2);margin:10px 0 14px}
+.ac-cred div{display:flex;flex-direction:column}.ac-cred b{font-size:17px;letter-spacing:.06em;color:var(--navy)}
+.ac-etapas{display:flex;flex-wrap:wrap;gap:6px}
+.ac-etapas .papel.feita{background:#e6f4f1;color:var(--brand)}
+.ac-fotos{display:flex;flex-wrap:wrap;gap:10px}
+.ac-fotos figure{position:relative;margin:0;width:130px}.ac-fotos img{width:130px;height:96px;object-fit:cover;border-radius:14px;display:block}
+.ac-fotos figure input{margin-top:4px;padding:5px 8px;font-size:12px}.ac-fotos .pl-x{position:absolute;top:4px;right:4px;background:#fff;border-radius:50%}
+.ac-add-foto{width:130px;height:96px;border:2px dashed #b9d6d2;border-radius:14px;display:grid;place-items:center;cursor:pointer;color:var(--brand);font-weight:700}
+.ac-hist{margin-top:8px;display:flex;flex-direction:column;gap:4px;max-height:180px;overflow:auto}
+.ac-hist div{display:flex;gap:10px;align-items:center;padding:6px 10px;border-radius:12px;background:var(--surface-2);font-size:13px}.ac-hist span{flex:1}.ac-hist small{color:var(--muted)}
 </style>
 </head>
 <body>
@@ -1130,6 +1147,7 @@ if (!window.supabase) {   // sem internet (ou bloqueado): mostra um aviso em vez
 }
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const ICONS_EXTRA = {
+  car:'<path d="M5 17h14M5 17a2 2 0 1 1-4 0v-5l2.5-5.5A2 2 0 0 1 5.3 5h13.4a2 2 0 0 1 1.8 1.5L23 12v5a2 2 0 1 1-4 0"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/><path d="M2 12h20"/>',
   gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   tool:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.5 2.5-2.6-.6-.6-2.6z"/>',
   calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
@@ -1379,6 +1397,7 @@ function abasDisponiveis(){
   if (eu.e_gestor || eu.e_supervisor) a.push(['geral','Visão geral','grid']);
   if (eu.e_gestor || eu.e_supervisor) a.push(['assoc-painel','Painel Associações','users']);
   if (eu.e_gestor || eu.e_supervisor) a.push(['banco','Banco de dados','database']);
+  if (eu.e_acompanhamento || eu.e_gestor || eu.e_supervisor) a.push(['acompanhamento','Acompanhamento','car']);
   if ((eu.e_regulador || eu.e_cotador || eu.e_analista || eu.e_comunicacao) && !(eu.e_gestor || eu.e_supervisor)) a.push(['meu-banco','Meu histórico','history']);
   // Gestor abre na Visão geral (primeira do menu); regulador em Meus processos; cotador em Minhas cotações
   const iGeral = a.findIndex(x => x[0] === 'geral');
@@ -1486,6 +1505,7 @@ const TITULOS = {
   reiniciar:['Apagar sistema','Apaga todos os processos e deixa o sistema zerado'],
   restaurar:['Restaurar backup','Volta os dados do VOI para como estavam no dia de um backup'],
   equipe:['Equipe','Cadastre colaboradores, defina o que cada um pode fazer e redefina senhas'],
+  acompanhamento:['Acompanhamento do reparo','O que o associado vê no portal: etapa, previsão, pendências, fotos e histórico'],
   'meu-banco':['Meu histórico','Todos os processos que já passaram por você — clique para ver o histórico completo'],
   banco:['Banco de dados','Todos os processos e demandas já registrados no VOI — clique para ver o histórico completo'],
   'assoc-painel':['Painel Associações','Valores recebidos das oficinas, liberados pela GS, economia e divergências do mês (sem a APVS)'],
@@ -1673,6 +1693,7 @@ function render(){
   if (abaAtual === 'conferencia' && !document.getElementById('cf-box')) { v.innerHTML = viewConferencia(); cfAtualizar(); }
   if (abaAtual === 'sgs' && !document.getElementById('sgs-box')) { v.innerHTML = viewSgs(); sgsDesenhar(); }
   if (abaAtual === 'equipe') v.innerHTML = viewEquipe();
+  if (abaAtual === 'acompanhamento' && !['ac-busca'].includes(document.activeElement?.id)) v.innerHTML = viewAcompanhamento();
   if (abaAtual === 'regulacao') v.innerHTML = viewRegGestor();
   if (abaAtual === 'cotacao') v.innerHTML = (eu.e_cotador ? viewCotacao() : viewCotGestor());
   if (abaAtual === 'cot-meus') v.innerHTML = viewCotMeus();
@@ -4451,6 +4472,7 @@ const PAPEIS = [
   ['e_supervisor_comunicacao','Supervisor da comunicação','Vê a visão geral da comunicação, direciona os processos e acompanha quem comunicou mais'],
   ['e_supervisor_analise','Supervisor da análise','Cadastra e distribui as análises, revisa, libera ou devolve ao analista'],
   ['e_analista','Analista','Faz as análises que o supervisor distribui e envia para a revisão'],
+  ['e_acompanhamento','Acompanhamento','Atualiza o andamento do reparo que o associado vê no portal de acompanhamento'],
 ];
 let filtroEquipe = 'ativos';
 async function recarregarPerfis(){
@@ -4458,6 +4480,206 @@ async function recarregarPerfis(){
   if (data) perfis = data;
 }
 function usuarioDe(p){ return (p.email || '').split('@')[0] || '—'; }
+// ─── ACOMPANHAMENTO DO REPARO (portal do associado) ───────────────
+// A equipe atualiza aqui; o associado vê em acompanhamento-drab.vercel.app com login e senha.
+// A tabela só é lida por quem tem o papel Acompanhamento (ou gestor/supervisor): o associado
+// consulta só o próprio veículo pela função consultar_acompanhamento.
+// As etapas são as mesmas do portal (versão 69), na mesma ordem: as 6 primeiras são "no box" (antes da oficina).
+const AC_ETAPAS = ['Pendente documentação','Em análise','Aguardando Participação Obrigatória','Ag. Direcionamento','Ag. Termo de Comprometimento','Ag. Peças',
+  'Orçamento recebido','Orçamento aprovado','Desmontagem','Desmontagem mecânica','Lanternagem','Preparação','Pintura','Montagem mecânica','Montagem','Polimento','Alinhamento','Acabamento','Veículo pronto'];
+const AC_ICONES = ['📁','🔎','👤','📍','✍️','📦','📄','✅','🔧','⚙️','🔨','🧽','🎨','🔩','🚘','✨','🛞','🏁','🎉'];
+const AC_BOX = 6, AC_BUCKET = 'fotos-acompanhamento';
+let ACOMP = null, acCarregando = false, acBusca = '', acFiltro = 'ativos', AC = null;
+const acPortal = () => 'https://acompanhamento-drab.vercel.app';
+async function carregarAcomp(){
+  if (acCarregando) return; acCarregando = true;
+  const { data, error } = await sb.from('acompanhamentos').select('*').order('atualizado_em', { ascending:false });
+  acCarregando = false;
+  ACOMP = error ? { erro: error.message } : (data || []);
+  if (abaAtual === 'acompanhamento') render();
+}
+function viewAcompanhamento(){
+  if (ACOMP === null) { setTimeout(carregarAcomp, 0); return '<div class="empty">Carregando…</div>'; }
+  if (ACOMP.erro) return `<div class="aviso">${/acompanhamentos|schema cache|does not exist/i.test(ACOMP.erro) ? 'Falta rodar o <b>fase_acompanhamento.sql</b> no Supabase.' : esc(ACOMP.erro)}</div>`;
+  const t = acBusca.trim().toUpperCase();
+  const L = ACOMP.filter(a => (acFiltro === 'todos' || (acFiltro === 'ativos' ? a.ativo : !a.ativo))
+    && (!t || [a.nome_associado, a.placa, a.modelo, a.login, a.sinistro, a.protocolo].some(x => String(x || '').toUpperCase().includes(t))));
+  const card = a => { const pct = Math.round(Math.max(a.etapa, a.etapa_max || 0) / (AC_ETAPAS.length - 1) * 100);
+    return `<div class="card ac-card ${a.ativo ? '' : 'ac-off'}" onclick="abrirAcomp(${a.id})">
+      <div class="row" style="justify-content:space-between;gap:8px"><span class="placa">${esc(a.placa)}</span><span class="small">${esc(a.login)}</span></div>
+      <b style="font-size:15px">${esc(a.modelo)}</b><div class="small">${esc(a.nome_associado)}</div>
+      <div class="ac-etapa">${AC_ICONES[a.etapa] || '📍'} ${esc(a.etapa_extra || AC_ETAPAS[a.etapa] || '')}</div>
+      <div class="ac-barra"><i style="width:${pct}%"></i></div>
+      <div class="small">${pct}% · ${a.previsao_entrega ? 'entrega ' + fmtDT(a.previsao_entrega) : 'sem previsão'} · atualizado ${fmtDT(a.atualizado_em)}</div>
+      ${(a.pendencias || []).length ? `<div class="small" style="color:var(--orange)">⚠ ${a.pendencias.length} pendência(s)</div>` : ''}
+    </div>`; };
+  return `<div class="toolbar"><input id="ac-busca" style="max-width:320px" placeholder="Buscar nome, placa, modelo ou login" value="${esc(acBusca)}" oninput="acBusca=this.value;document.getElementById('ac-lista').innerHTML=viewAcompanhamento().split('<!--L-->')[1]">
+      <select style="width:auto" onchange="acFiltro=this.value;render()">${[['ativos','Em acompanhamento'],['encerrados','Encerrados'],['todos','Todos']].map(([v,l]) => `<option value="${v}" ${acFiltro===v?'selected':''}>${l}</option>`).join('')}</select>
+      <span class="spacer"></span><a class="btn" href="${acPortal()}" target="_blank" rel="noopener">Abrir portal do associado ↗</a>
+      <button class="btn btn-primary" onclick="abrirAcomp(0)">+ Novo veículo</button></div>
+    <div id="ac-lista"><!--L--><div class="cards">${L.map(card).join('') || '<div class="empty">Nenhum veículo aqui.</div>'}</div><!--L--></div>`;
+}
+function acGerarLogin(){
+  const usados = new Set((ACOMP || []).map(a => String(a.login || '').toUpperCase()));
+  let n = (ACOMP || []).reduce((m, a) => Math.max(m, +(String(a.login || '').match(/\d+/)?.[0] || 0)), 0) + 1, l;
+  do { l = 'MOB' + String(n++).padStart(4, '0'); } while (usados.has(l));
+  return l;
+}
+function acGerarSenha(){
+  const ch = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', v = new Uint32Array(8); crypto.getRandomValues(v);
+  return [...v].map(x => ch[x % ch.length]).join('');
+}
+function abrirAcomp(id){
+  const a = id ? ACOMP.find(x => x.id === id) : null;
+  AC = a ? JSON.parse(JSON.stringify(a)) : { id:0, login: acGerarLogin(), senha: acGerarSenha(), nome_associado:'', placa:'', modelo:'', cor:'', associacao:'MOBILI',
+    sinistro:'', protocolo:'', seguradora:'', oficina:'', oficina_endereco:'', etapa_extra:'', etapa_extra_obs:'', prox_atualizacao_dias:3,
+    etapa:0, etapa_max:0, previsao_entrega:null, pendencias:[], fotos:[], historico:[], ativo:true };
+  desenharAcomp();
+}
+function desenharAcomp(){
+  const a = AC, inp = (k, ph = '', extra = '') => `<input id="ac-${k}" value="${esc(a[k] || '')}" placeholder="${ph}" ${extra}>`;
+  modal(`<div class="ac-modal"><h3>${a.id ? esc(a.modelo || 'Veículo') + ' · ' + esc(a.placa) : 'Novo veículo em acompanhamento'}</h3>
+    <div class="sub">O que você salvar aqui aparece para o associado no portal em até 1 minuto.</div>
+    <div class="ac-cred"><div><span class="small">Login do associado</span><b>${esc(a.login)}</b></div><div><span class="small">Senha</span><b>${esc(a.senha)}</b></div>
+      <button class="btn btn-sm" onclick="acCopiar()">📋 Copiar mensagem para o associado</button>${a.id ? `<button class="btn btn-sm" onclick="acNovaSenha()">Gerar nova senha</button>` : ''}</div>
+    <div class="grid2">
+      <div class="field"><label>Nome do associado *</label>${inp('nome_associado')}</div>
+      <div class="field"><label>Placa *</label>${inp('placa', 'ABC1D23', 'oninput="this.value=this.value.toUpperCase()"')}</div>
+      <div class="field"><label>Modelo *</label>${inp('modelo', 'Ex.: Chevrolet Onix LT')}</div>
+      <div class="field"><label>Cor</label>${inp('cor')}</div>
+      <div class="field"><label>Nº do evento / sinistro <span class="small">(o associado vê)</span></label>${inp('sinistro')}</div>
+      <div class="field"><label>Protocolo no VOI <span class="small">(opcional · só a equipe vê)</span></label>${inp('protocolo', 'se o veículo já tem processo', 'onchange="acPuxarProcesso(this.value)"')}<div class="small" id="ac-proc-info"></div></div>
+      <div class="field"><label>Seguradora</label>${inp('seguradora')}</div>
+      <div class="field"><label>Oficina</label>${inp('oficina', 'Nome da oficina responsável')}</div>
+      <div class="field"><label>Endereço da oficina <span class="small">(o associado vê com link do Google Maps)</span></label>${inp('oficina_endereco', 'Rua, número, bairro, cidade - UF')}</div>
+      <div class="field"><label>Previsão de entrega</label><input id="ac-previsao" type="datetime-local" value="${inputLocal(a.previsao_entrega)}"></div>
+      <div class="field"><label>Próxima atualização do sistema</label><select id="ac-prox">${[3, 5].map(d => `<option value="${d}" ${(+a.prox_atualizacao_dias || 3) === d ? 'selected' : ''}>Em ${d} dias</option>`).join('')}</select></div>
+    </div>
+    <div class="field"><label>Etapa atual</label>
+      ${[['🔧 No box (antes da oficina)', 0, AC_BOX], ['🏁 Na pista (reparo)', AC_BOX, AC_ETAPAS.length]].map(([tit, de, ate]) => `<div class="small" style="margin:6px 0 4px">${tit}</div>
+      <div class="ac-etapas">${AC_ETAPAS.slice(de, ate).map((e, k) => { const i = de + k; return `<button type="button" data-i="${i}" class="papel ${a.etapa === i ? 'on' : ''} ${i < a.etapa ? 'feita' : ''}" onclick="acEtapa(${i})">${AC_ICONES[i]} ${e}</button>`; }).join('')}</div>`).join('')}
+      ${a.etapa_max > a.etapa ? `<div class="small" style="color:var(--orange);margin-top:6px">O associado continua vendo "${esc(AC_ETAPAS[a.etapa_max])}" — o progresso dele não volta atrás.</div>` : ''}</div>
+    <div class="grid2">
+      <div class="field"><label>Etapa adicional <span class="small">(opcional)</span></label>${inp('etapa_extra', 'Ex.: Complemento solicitado pela oficina')}</div>
+      <div class="field"><label>Observação da etapa adicional</label>${inp('etapa_extra_obs', 'Texto explicando a situação pro associado')}</div>
+    </div>
+    <div class="small" style="margin-top:-6px">Se preenchida, troca só o nome e a descrição da etapa que o associado vê; o carrinho e o progresso continuam na etapa real.</div>
+    <div class="field"><label>Pendências <span class="small">(uma por linha; o associado vê)</span></label><textarea id="ac-pend" placeholder="Ex.: Aguardando peça: para-choque dianteiro">${esc((a.pendencias || []).join('\n'))}</textarea></div>
+    <div class="field"><label>Fotos <span class="small">(${(a.fotos || []).length}/12)</span></label>
+      <div class="ac-fotos">${(a.fotos || []).map((f, i) => `<figure><img src="${esc(f.src)}" alt=""><input value="${esc(f.caption || '')}" placeholder="legenda" oninput="AC.fotos[${i}].caption=this.value"><button class="pl-x" title="Tirar foto" onclick="acTirarFoto(${i})">✕</button></figure>`).join('')}
+        ${(a.fotos || []).length < 12 ? `<label class="ac-add-foto">＋ Fotos<input type="file" accept="image/*" multiple class="hidden" onchange="acAddFotos(this.files)"></label>` : ''}</div></div>
+    <div class="field"><label>Histórico <span class="small">(o associado vê; mudar a etapa já registra sozinho)</span></label>
+      <div class="row" style="gap:8px"><input id="ac-hist" placeholder="Ex.: Pintura concluída" style="flex:1" onkeydown="if(event.key==='Enter')acAddHist()"><button class="btn" onclick="acAddHist()">Adicionar</button></div>
+      <div class="ac-hist">${(a.historico || []).slice().sort((x, y) => new Date(y.at) - new Date(x.at)).map(h => `<div><span>${esc(h.text)}</span><small>${fmtDT(h.at)}</small><button class="pl-x" title="Apagar" onclick="AC.historico=AC.historico.filter(x=>x.id!=='${esc(h.id)}');acGuardarCampos();desenharAcomp()">✕</button></div>`).join('') || '<div class="small">Nada ainda.</div>'}</div></div>
+    <label class="small" style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="ac-ativo" ${a.ativo ? 'checked' : ''} style="width:auto;margin:0"> Acompanhamento ativo <span style="font-weight:400">(desmarque quando o veículo for entregue: o associado não consegue mais entrar)</span></label>
+    <div class="err" id="ac-err"></div>
+    <div class="modal-actions">${a.id ? `<button class="btn" style="color:var(--red);margin-right:auto" onclick="acApagar()">Apagar</button>` : ''}<button class="btn" onclick="fecharModal()">Fechar</button><button class="btn btn-primary" id="ac-ok" onclick="acSalvar()">Salvar e atualizar o portal</button></div></div>`);
+}
+function acGuardarCampos(){
+  const v = id => document.getElementById(id)?.value ?? '';
+  if (!document.getElementById('ac-nome_associado')) return;
+  Object.assign(AC, { nome_associado: v('ac-nome_associado').trim(), placa: v('ac-placa').replace(/[^A-Z0-9]/gi, '').toUpperCase(), modelo: v('ac-modelo').trim(),
+    cor: v('ac-cor').trim(), associacao: 'MOBILI', sinistro: v('ac-sinistro').trim(), protocolo: v('ac-protocolo').trim().toUpperCase(),
+    seguradora: v('ac-seguradora').trim(), oficina: v('ac-oficina').trim(), oficina_endereco: v('ac-oficina_endereco').trim(),
+    etapa_extra: v('ac-etapa_extra').trim(), etapa_extra_obs: v('ac-etapa_extra_obs').trim(), prox_atualizacao_dias: +v('ac-prox') || 3,
+    previsao_entrega: v('ac-previsao') ? localParaIso(v('ac-previsao')) : null,
+    pendencias: v('ac-pend').split('\n').map(x => x.trim()).filter(Boolean), ativo: !!document.getElementById('ac-ativo')?.checked });
+}
+const acId = () => Math.random().toString(36).slice(2, 10);
+function acEtapa(i){
+  const max = Math.max(AC.etapa_max || 0, (ACOMP || []).find(x => x.id === AC.id)?.etapa || 0);
+  if (AC.id && i < max && !confirm(`"${AC_ETAPAS[i]}" vem antes de "${AC_ETAPAS[max]}", que já foi alcançada.\n\nIsso fica só para o controle da equipe: o associado continua vendo "${AC_ETAPAS[max]}".\nSe quiser explicar um retrabalho, registre uma pendência ou um histórico.\n\nContinuar?`)) return;
+  AC.etapa = i;
+  document.querySelectorAll('.ac-etapas .papel').forEach(b => { const k = +b.dataset.i; b.classList.toggle('on', k === i); b.classList.toggle('feita', k < i); });
+}
+// Se o veículo já é um processo do VOI, puxa placa, modelo e evento para não digitar de novo (só preenche o que está vazio)
+function acPuxarProcesso(v){
+  const t = String(v || '').trim().toUpperCase(), info = document.getElementById('ac-proc-info');
+  if (!t) { info.textContent = ''; return; }
+  const p = processos.find(x => String(x.protocolo || '').toUpperCase() === t) || processos.find(x => String(x.protocolo || '').toUpperCase().includes(t));
+  if (!p) { info.textContent = 'Não achei esse protocolo nos processos em aberto. Tudo bem: preencha à mão.'; return; }
+  const set = (id, val) => { const el = document.getElementById(id); if (el && !el.value.trim() && val) el.value = val; };
+  set('ac-placa', String(p.placa || '').replace(/[^A-Z0-9]/gi, '').toUpperCase()); set('ac-modelo', p.veiculo); set('ac-sinistro', p.protocolo);
+  info.textContent = `Encontrado: ${p.protocolo}${p.veiculo ? ' · ' + p.veiculo : ''}. Preenchi o que estava vazio.`;
+}
+function acAddHist(){
+  const el = document.getElementById('ac-hist'), t = el.value.trim(); if (!t) return;
+  acGuardarCampos(); AC.historico = [...(AC.historico || []), { id: acId(), at: new Date().toISOString(), text: t }]; desenharAcomp();
+}
+function acComprimir(file){
+  return new Promise((ok, erro) => { const r = new FileReader(); r.onload = () => { const im = new Image(); im.onload = () => {
+    const k = Math.min(1, 1200 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+    c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    c.toBlob(b => b ? ok(b) : erro(new Error('falha ao comprimir')), 'image/jpeg', .82); }; im.onerror = erro; im.src = r.result; }; r.onerror = erro; r.readAsDataURL(file); });
+}
+async function acAddFotos(files){
+  acGuardarCampos();
+  const lista = [...files].filter(f => f.type.startsWith('image/')).slice(0, 12 - AC.fotos.length);
+  if (!lista.length) return;
+  toast('Enviando foto(s)…');
+  let falhou = 0;
+  for (const f of lista) {
+    try {
+      const path = `${AC.login}/${Date.now()}-${acId()}.jpg`;
+      const { error } = await sb.storage.from(AC_BUCKET).upload(path, await acComprimir(f), { contentType: 'image/jpeg', upsert: false });
+      if (error) throw error;
+      const url = sb.storage.from(AC_BUCKET).getPublicUrl(path).data.publicUrl;
+      AC.fotos.push({ id: acId(), src: url, path, caption: f.name.replace(/\.[^.]+$/, ''), createdAt: new Date().toISOString() });
+    } catch (e) { falhou++; console.warn('foto', e); }
+  }
+  desenharAcomp();
+  toast(falhou ? `${falhou} foto(s) não subiram. Confira se o fase_acompanhamento.sql foi rodado.` : 'Foto(s) enviada(s) — clique em Salvar para o associado ver');
+}
+function acTirarFoto(i){
+  const f = AC.fotos[i]; acGuardarCampos(); AC.fotos.splice(i, 1); desenharAcomp();
+  if (f?.path) sb.storage.from(AC_BUCKET).remove([f.path]).catch(() => {});
+}
+function acMensagem(){
+  return `Olá, ${AC.nome_associado.split(' ')[0] || 'associado'}! Você pode acompanhar o reparo do seu ${AC.modelo || 'veículo'} (${AC.placa}) por aqui:\n${acPortal()}\nLogin: ${AC.login}\nSenha: ${AC.senha}`;
+}
+function acCopiar(){
+  acGuardarCampos();
+  navigator.clipboard?.writeText(acMensagem()).then(() => toast('Mensagem copiada ✓ — cole no WhatsApp do associado'), () => prompt('Copie a mensagem:', acMensagem()));
+}
+function acNovaSenha(){
+  if (!confirm('Gerar uma nova senha? A senha antiga deixa de funcionar quando você salvar.')) return;
+  acGuardarCampos(); AC.senha = acGerarSenha(); desenharAcomp();
+}
+async function acSalvar(){
+  acGuardarCampos();
+  const err = document.getElementById('ac-err');
+  if (!AC.nome_associado || !AC.placa || !AC.modelo) { err.textContent = 'Preencha nome do associado, placa e modelo.'; return; }
+  const dup = (ACOMP || []).find(x => x.placa === AC.placa && x.id !== AC.id && x.ativo);
+  if (dup && AC.ativo && !confirm(`Já tem um acompanhamento ativo para a placa ${AC.placa} (${dup.login}). Salvar mesmo assim?`)) return;
+  const antes = AC.id ? ACOMP.find(x => x.id === AC.id) : null, agora = new Date().toISOString();
+  const maxAntes = antes ? Math.max(antes.etapa_max || 0, antes.etapa || 0) : 0;
+  AC.etapa_max = Math.max(maxAntes, AC.etapa);
+  if (!antes) AC.historico = [{ id: acId(), at: agora, text: 'Veículo cadastrado para acompanhamento.' }, ...(AC.historico || [])];
+  else if (AC.etapa > maxAntes) AC.historico = [...(AC.historico || []), { id: acId(), at: agora, text: `Etapa atualizada para: ${AC_ETAPAS[AC.etapa]}.` }];
+  const prox = new Date(); prox.setDate(prox.getDate() + (AC.prox_atualizacao_dias || 3)); prox.setHours(0, 0, 0, 0);
+  const dados = { login: AC.login, senha: AC.senha, nome_associado: AC.nome_associado, placa: AC.placa, modelo: AC.modelo, cor: AC.cor || null,
+    associacao: AC.associacao || null, sinistro: AC.sinistro || null, protocolo: AC.protocolo || null, etapa: AC.etapa, previsao_entrega: AC.previsao_entrega,
+    pendencias: AC.pendencias, fotos: AC.fotos, historico: AC.historico, ativo: AC.ativo, atualizado_em: agora, atualizado_por: eu.id,
+    seguradora: AC.seguradora || null, oficina: AC.oficina || null, oficina_endereco: AC.oficina_endereco || null,
+    etapa_extra: AC.etapa_extra || null, etapa_extra_obs: AC.etapa_extra_obs || null, prox_atualizacao_dias: AC.prox_atualizacao_dias || 3,
+    prox_atualizacao_em: prox.toISOString(), etapa_max: AC.etapa_max };
+  const btn = document.getElementById('ac-ok'); btn.disabled = true; btn.textContent = 'Salvando…';
+  const q = AC.id ? sb.from('acompanhamentos').update(dados).eq('id', AC.id).select().single() : sb.from('acompanhamentos').insert(dados).select().single();
+  const { data, error } = await q;
+  btn.disabled = false; btn.textContent = 'Salvar e atualizar o portal';
+  if (error) { err.textContent = /duplicate|unique/i.test(error.message) ? 'Esse login já existe. Feche e abra de novo para gerar outro.' : /schema cache|does not exist/i.test(error.message) ? 'Falta rodar o fase_acompanhamento.sql no Supabase.' : error.message; return; }
+  const novo = !AC.id;
+  AC = JSON.parse(JSON.stringify(data));
+  if (novo) ACOMP.unshift(data); else ACOMP = ACOMP.map(x => x.id === data.id ? data : x);
+  desenharAcomp(); render();
+  toast(novo ? 'Veículo cadastrado ✓ — copie a mensagem com login e senha para o associado' : 'Salvo ✓ — o portal do associado já mostra a atualização');
+}
+async function acApagar(){
+  if (!confirm(`Apagar o acompanhamento de ${AC.placa}? O associado perde o acesso e o histórico some. Para só encerrar, desmarque "Acompanhamento ativo".`)) return;
+  const { error } = await sb.from('acompanhamentos').delete().eq('id', AC.id);
+  if (error) return toast(error.message);
+  ACOMP = ACOMP.filter(x => x.id !== AC.id); fecharModal(); render(); toast('Acompanhamento apagado');
+}
 let equipeAbertos = new Set();
 function alternarCardEquipe(id){ equipeAbertos.has(id) ? equipeAbertos.delete(id) : equipeAbertos.add(id); render(); }
 function viewEquipe(){
@@ -6595,7 +6817,7 @@ window.addEventListener('dragover', ev => { if ([...(ev.dataTransfer?.types || [
 window.addEventListener('drop', ev => { if (!ev.target.closest?.('.card[data-pid], .edw-drop')) ev.preventDefault(); });
 function abrirEditorWord(id){
   const p = id ? processos.find(x => x.id === id) : null;
-  EDW = { id: id || null, protocolo: p ? p.protocolo : '', dic: null };
+  EDW = { id: id || null, protocolo: p ? p.protocolo : '', placa: p ? (p.placa || '') : '', dic: null };
   modal(`<h3>Editar Word automático</h3>
     <div class="sub">${p ? esc(p.protocolo) + ' — ' : ''}suba o Word (.docx) que veio da regulação. O VOI devolve o Word editado no modelo do cliente e a lista do que conferir. Confira sempre antes de enviar.</div>
     <div class="field"><label>Word da regulação *</label>
@@ -6650,7 +6872,7 @@ async function rodarEditorWord(comAjustes){
     const usarIa = !comAjustes && document.getElementById('edw-ia').checked;
     const q = new URLSearchParams({ ia: usarIa ? '1' : '0' });
     const mod = document.getElementById('edw-mod').value; if (mod) q.set('modelo', mod);
-    const corpo = JSON.stringify({ docx: await arquivoBase64(f), ajustes, dicionario: EDW.dic || {} });
+    const corpo = JSON.stringify({ docx: await arquivoBase64(f), ajustes, dicionario: EDW.dic || {}, nome_arquivo: f.name, placa_voi: EDW.placa || '' });
     const r = await fetch('/api/editar-orcamento?' + q, { method: 'POST', body: corpo,
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (session ? session.access_token : '') } });
     let J; try { J = await r.json(); } catch(e) { J = { erro: 'Resposta inválida do servidor (' + r.status + ').' }; }
@@ -6706,7 +6928,10 @@ function mostrarResultadoEditor(J, corrigido){
     ${J.avisos.length ? `<div class="field"><label>Para conferir</label><ul style="margin:4px 0 0 18px;font-size:13.5px">${J.avisos.map(a => `<li>${esc(a)}</li>`).join('')}</ul></div>` : ''}
     <details class="edw-corr" ${corrigido ? 'open' : ''}><summary>Corrigir algo e editar de novo</summary>
       <p class="small">Mude o que estiver errado e clique em <b>Editar de novo com as correções</b>. Embaixo de cada peça aparece o nome que veio da regulação.</p>
+      ${secao('Título', campo('edw-tit', J.titulo || '') + '<span class="small">Ex.: ORÇAMENTO · II ORÇAMENTO COMPLEMENTAR · ORÇAMENTO II</span>')}
       ${secao('Veículo', campo('edw-veic', J.veiculo || ''))}
+      ${J.placa ? secao('Placa', campo('edw-placa', J.placa)) : ''}
+      ${secao('Ano/Modelo', campo('edw-ano', J.ano || '') + '<span class="small">Fabricação/modelo, ex.: 2012/2013</span>')}
       ${secao('Substituição', (J.itens || []).map((it, i) => campo('edw-n-' + i, it.nome, it.original)).join(''))}
       ${secao('Desmontagem / montagem', (S.desm || []).map((n, i) => campo('edw-desm-' + i, n)).join(''))}
       ${secao('Reparação', (S.rep || []).map((n, i) => campo('edw-rep-' + i, n)).join(''))}
@@ -6729,6 +6954,9 @@ function lerCorrecoes(){
   for (const k of ['desm','rep','cust']) ((J.secoes || {})[k] || []).forEach((n, i) => { const el = document.getElementById(`edw-${k}-${i}`); if (el) aj[k][i] = el.value.trim(); });
   aj.pint_lista = (J.pint || []).map((p, i) => { const el = document.getElementById('edw-pint-' + i); return [el ? el.value.trim() : p[0], p[1]]; }).filter(p => p[0]);
   const ve = document.getElementById('edw-veic'); if (ve) aj.veiculo = ve.value.trim();
+  for (const [id, k] of [['edw-tit','titulo'],['edw-placa','placa'],['edw-ano','ano']]) {
+    const el = document.getElementById(id); if (el && el.value.trim() && el.value.trim() !== el.dataset.orig) aj[k] = el.value.trim();
+  }
   const ob = document.getElementById('edw-obs'); if (ob) aj.obs = ob.value.split(/\n\s*\n/).map(t => t.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean);
   return aj;
 }
