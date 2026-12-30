@@ -133,6 +133,14 @@ def nome(original, ctx='sub', moto=False):
         s = s + ' ' + lado
     s = re.sub(r'\s+', ' ', s).strip(' -')
     s = s.replace('. /', '. /')
+    if len(s) > 30:   # nome muito grande: abrevia mais (Lidi liberou em 30/12/2026; 38947-0MM: SUPOR. P; CHOQUE TRAS. CENTR.)
+        for de, para in (('SUPORTE', 'SUPOR.'), ('CENTRAL', 'CENTR.'), ('INTERNO', 'INT.'), ('INTERNA', 'INT.'),
+                         ('EXTERNO', 'EXT.'), ('EXTERNA', 'EXT.'), ('INFERIOR', 'INF.'), ('SUPERIOR', 'SUP.'),
+                         ('TRAVESSA', 'TRAV.'), ('REFORÇO', 'REF.'), ('TRASEIRA', 'TRAS.'), ('TRASEIRO', 'TRAS.'),
+                         ('DIANTEIRA', 'DIANT.'), ('DIANTEIRO', 'DIANT.')):
+            if len(s) <= 28:
+                break
+            s = re.sub(r'(?<![\w.])%s(?![\w])' % de, para, s)
     return s
 
 

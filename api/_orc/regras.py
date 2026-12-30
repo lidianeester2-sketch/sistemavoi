@@ -334,7 +334,7 @@ def montar_D(R, agora=None, forcar_modelo=None):
     sub = []
     for s in R['sub']:
         forn = 'OF' if (mod == 'movimento' or (mod == 'duplo' and (s['amarelo'] or todas_of))) else 'FO'
-        t = s['tempo'] if num(s['tempo']) > 0 else '---'
+        t = s['tempo'] if num(s['tempo']) > 0 else '0,00'   # substituição: tempo zerado = 0,00 (Lidi, 30/12/2026); resto ---
         sub.append({'nome': nome(s['nome'], 'sub', moto), 'original': s['nome'], 'pn': limpar_pn(s['pn']),
                     'tempo': '' if moto else t, 'qtd': s['qtd'] or '1,00', 'preco': s['preco'], 'forn': forn,
                     'amarelo': s['amarelo'] and mod == 'mobili'})

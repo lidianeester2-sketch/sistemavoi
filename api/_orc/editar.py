@@ -51,6 +51,8 @@ def escolher_brancos(D):
     # cada ~4 linhas de conteúdo a mais tira uma linha em branco do topo
     if n < 22:   # orçamento curto: desce para o meio da folha (a Lidi centralizou o 17908-0PB, n=15 → 23)
         return min(26, teto + (22 - n) * 2), n
+    if D['modelo'] == 'movimento':   # na Movimento ela tira o espaço mais rápido: ~49 linhas → 2 (38947-0MM)
+        return max(2, min(teto, teto - (n - 22) // 3)), n
     return max(1, min(teto, teto - (n - 22) // 4)), n
 
 
