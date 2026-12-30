@@ -1,6 +1,10 @@
 """Função do Vercel: busca de autopeças no Mercado Livre para a planilha de cotação.
 
 GET /api/ml-buscar?q=...&cep=...&condicao=&ordem=&frete_gratis=&vendedor=&prazo=&preco_min=&preco_max=&offset=
+GET /api/ml-buscar?sugerir=1&q=...   → produtos do catálogo (nome, part number, foto, link) para o autocompletar
+
+Desde 2025 o Mercado Livre bloqueia (403) a busca de anúncios e os preços para apps como o VOI Cotação.
+O catálogo de produtos continua liberado: por isso a busca cai no catálogo quando os anúncios são recusados.
 Cabeçalho Authorization: Bearer <token da sessão do VOI>
 
 Variáveis de ambiente no Vercel: ML_CLIENT_ID e ML_CLIENT_SECRET (do aplicativo VOI Cotação).
@@ -93,7 +97,13 @@ def buscar(params, token):
     pmin, pmax = params.get('preco_min') or '*', params.get('preco_max') or '*'
     if pmin != '*' or pmax != '*':
         qs['price'] = '%s-%s' % (pmin, pmax)
-    j = _http(API + '/sites/MLB/search?' + urllib.parse.urlencode(qs), token=token)
+    try:
+        j = _http(API + '/sites/MLB/search?' + urllib.parse.urlencode(qs), token=token)
+    except urllib.error.HTTPError as e:
+        if e.code != 403:
+            raise
+        # anúncios bloqueados pelo ML → mostra os produtos do catálogo
+        return {'itens': [], 'catalogo': catalogo(q, token, limit=20), 'bloqueado': True, 'offset': 0, 'tem_mais': False, 'total_encontrado': None}
     itens = []
     for it in j.get('results') or []:
         vend = it.get('seller') or {}
@@ -134,6 +144,66 @@ def buscar(params, token):
 PN_ATTR = ('PART_NUMBER', 'OEM', 'MPN', 'ORIGINAL_PART_NUMBER', 'MANUFACTURER_PART_NUMBER', 'OEM_NUMBER')
 
 
+def _pns(attrs):
+    pns = []
+    for a in attrs or []:
+        aid = (a.get('id') or '').upper()
+        if (aid in PN_ATTR or 'PART_NUMBER' in aid) and (a.get('value_name') or '').strip():
+            for v in re.split(r'[,;/]\s*', a['value_name']):
+                v = v.strip()
+                if v and v not in pns:
+                    pns.append(v)
+    return pns
+
+
+def _attr(attrs, *ids):
+    for a in attrs or []:
+        if (a.get('id') or '').upper() in ids and (a.get('value_name') or '').strip():
+            return a['value_name'].strip()
+    return ''
+
+
+def _produto(p):
+    attrs = p.get('attributes') or []
+    fotos = p.get('pictures') or []
+    return {'id': p.get('id'), 'nome': p.get('name') or '', 'part_numbers': _pns(attrs),
+            'marca': _attr(attrs, 'BRAND'), 'foto': (fotos[0].get('url') or '') if fotos else '',
+            'link': 'https://www.mercadolivre.com.br/p/%s' % p.get('id')}
+
+
+_cache = {}
+
+
+def catalogo(q, token, limit=8):
+    """Produtos do catálogo do Mercado Livre (sem preço: o ML não libera preço para o VOI Cotação)."""
+    q = (q or '').strip()
+    if len(q) < 2:
+        return []
+    chave = q.upper()
+    if chave in _cache and time.time() - _cache[chave][0] < 600:
+        return _cache[chave][1]
+    j = _http('%s/products/search?%s' % (API, urllib.parse.urlencode({'status': 'active', 'site_id': 'MLB', 'q': q, 'limit': limit})), token=token)
+    prods = [_produto(p) for p in (j.get('results') or [])]
+    # quando a busca não traz os atributos/fotos, completa pela ficha do produto
+    falta = [k for k, p in enumerate(prods) if not p['part_numbers'] or not p['foto']]
+    if falta:
+        def ficha(k):
+            try:
+                return k, _produto(_http('%s/products/%s' % (API, prods[k]['id']), token=token, timeout=6))
+            except Exception:
+                return k, None
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            for k, f in ex.map(ficha, falta):
+                if f:
+                    prods[k]['part_numbers'] = prods[k]['part_numbers'] or f['part_numbers']
+                    prods[k]['foto'] = prods[k]['foto'] or f['foto']
+                    prods[k]['marca'] = prods[k]['marca'] or f['marca']
+    if len(_cache) > 300:
+        _cache.clear()
+    _cache[chave] = (time.time(), prods)
+    return prods
+
+
 def ler_anuncio(url, cep, token):
     """Link de anúncio do Mercado Livre → dados da peça (título, part number, preço, frete, condição)."""
     u = (url or '').strip()
@@ -141,8 +211,11 @@ def ler_anuncio(url, cep, token):
     if m:   # página de produto do catálogo: pega o anúncio que está vendendo
         prod = _http('%s/products/%s' % (API, m.group(1).upper()), token=token)
         iid = ((prod.get('buy_box_winner') or {}).get('item_id'))
-        if not iid:
-            raise ValueError('Esse link é de um produto do catálogo sem anúncio ativo. Abra um anúncio e copie o link dele.')
+        if not iid:   # o ML não libera o anúncio/preço: devolve só nome e part number do catálogo
+            pr = _produto(prod)
+            return {'id': pr['id'], 'titulo': pr['nome'], 'preco': None, 'condicao': 'nao_informada', 'link': u,
+                    'foto': pr['foto'], 'part_numbers': pr['part_numbers'], 'marca': pr['marca'], 'so_catalogo': True,
+                    'frete_gratis': False, 'disponivel': True, 'estoque': None}
     else:
         m = re.search(r'(MLB)-?(\d{6,})', u, re.I)
         if not m:
@@ -201,6 +274,8 @@ class handler(BaseHTTPRequestHandler):
         if not ok:
             return self._json(401, {'erro': msg})
         try:
+            if params.get('sugerir') == '1':
+                return self._json(200, {'produtos': catalogo(params.get('q'), token_app())})
             if params.get('item'):
                 return self._json(200, ler_anuncio(params['item'], params.get('cep'), token_app()))
             return self._json(200, buscar(params, token_app()))
@@ -210,8 +285,8 @@ class handler(BaseHTTPRequestHandler):
             corpo = e.read().decode('utf8', 'ignore')[:300]
             if e.code in (401, 403):
                 _token['valor'] = None
-                return self._json(502, {'erro': 'O Mercado Livre recusou o acesso (%s). O aplicativo pode ainda estar em revisão, '
-                                        'ou a busca exige autorização de uma conta. Detalhe: %s' % (e.code, corpo)})
+                return self._json(502, {'erro': 'O Mercado Livre não libera essa informação para o VOI (%s): desde 2025 ele bloqueia '
+                                        'anúncios e preços para aplicativos como o nosso. Preencha o preço à mão.' % e.code, 'detalhe': corpo})
             return self._json(502, {'erro': 'O Mercado Livre respondeu com erro %s. %s' % (e.code, corpo)})
         except Exception as e:
             return self._json(502, {'erro': 'Não consegui falar com o Mercado Livre (%s).' % str(e)[:150]})
