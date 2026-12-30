@@ -947,6 +947,19 @@ input,select,textarea{border-radius:16px;border-width:1px;padding:11px 15px}
 .ml-filtros select,.ml-preco input{width:auto;padding:7px 12px;font-size:12.5px;border-radius:999px}
 .ml-preco{display:flex;gap:6px}.ml-preco input{width:92px}
 .ml-res{flex:1;overflow:auto;margin:0 -6px;padding:0 6px}
+.ml-sug{position:fixed;z-index:120;background:#fff;border-radius:18px;box-shadow:0 18px 50px rgba(11,32,40,.28);border:1px solid var(--border);max-height:380px;overflow:auto;padding:6px}
+.ml-sug-cab{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);padding:6px 10px 4px}
+.ml-sug-msg{padding:14px 12px;font-size:13px;color:var(--muted)}
+.ml-sug-it{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:12px;cursor:pointer}
+.ml-sug-it:hover,.ml-sug-it.on{background:var(--surface-2)}
+.ml-sug-it img,.ml-sug-it .ml-sem-foto{width:44px;height:44px;object-fit:contain;border-radius:10px;background:var(--surface-2);flex:none}
+.ml-sug-txt{flex:1;min-width:0;font-size:13px;line-height:1.3}
+.ml-sug-txt b{font-weight:600;display:block}
+.ml-sug-pns{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;align-items:center}
+.ml-pn{font:600 11px/1 ui-monospace,monospace;padding:4px 7px;border-radius:7px;border:1px solid var(--border);background:#fff;cursor:pointer}
+.ml-pn:hover{border-color:var(--brand)}.ml-pn.bate{background:#fff159;border-color:#e6d400}
+.ml-sug-of{font-size:12px;white-space:nowrap;flex:none}
+.ml-sug-pe{font-size:11.5px;color:var(--muted);padding:8px 10px 4px;border-top:1px solid var(--border);margin-top:4px}
 .ml-item{display:flex;gap:12px;align-items:center;padding:10px;border-radius:18px;border:1px solid var(--border);margin-bottom:8px}
 .ml-item img,.ml-sem-foto{width:64px;height:64px;object-fit:contain;border-radius:12px;background:var(--surface-2);flex:none}
 .ml-info{flex:1;min-width:0}
@@ -3202,6 +3215,7 @@ async function abrirPlanilhaCot(id){
   plRender();
 }
 function plRender(){
+  document.getElementById('ml-sug')?.remove();
   const { p, d, pode } = PL, dis = pode ? '' : 'disabled';
   const inp = (path, v, attrs = '') => `<input ${dis} data-p="${path}" value="${esc(v ?? '')}" oninput="plSet(this)" ${attrs} />`;
   const nF = d.forn.length, nomeF = (f, k) => esc(f.nome || `Fornecedor ${k + 1}`);
@@ -3214,8 +3228,8 @@ function plRender(){
     + (pode && nF < 4 ? '<button class="pl-chip pl-chip-add" onclick="plNovoForn()">＋ Fornecedor</button>' : '');
   const linhas = d.itens.map((it, i) => `<tr data-i="${i}" class="${it.enviar ? '' : 'pl-nao'}">
       <td class="pl-n">${i + 1}</td>
-      <td class="pl-peca">${inp(`itens.${i}.peca`, it.peca, 'placeholder="Nome da peça"')}${pode ? `<button class="pl-ml" title="Buscar no Mercado Livre" onclick="abrirBuscaML(${i})"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></button>` : ''}</td>
-      <td class="pl-pn">${inp(`itens.${i}.pn`, it.pn)}</td>
+      <td class="pl-peca">${inp(`itens.${i}.peca`, it.peca, 'placeholder="Nome da peça" autocomplete="off"')}${pode ? `<button class="pl-ml" title="Buscar no Mercado Livre" onclick="abrirBuscaML(${i})"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></button>` : ''}</td>
+      <td class="pl-pn">${inp(`itens.${i}.pn`, it.pn, 'placeholder="Part number" autocomplete="off"')}</td>
       <td class="pl-q">${inp(`itens.${i}.qtd`, it.qtd, 'inputmode="numeric" placeholder="1"')}</td>
       <td class="pl-kit">${inp(`itens.${i}.kit`, it.kit, 'title="Kit ou par: mesmo código (K1, K2…) nas peças do kit"')}</td>
       <td class="pl-env"><input type="checkbox" ${dis} data-p="itens.${i}.enviar" ${it.enviar ? 'checked' : ''} onchange="plSet(this)" title="Enviar ao cliente?" /></td>
@@ -3328,6 +3342,7 @@ async function mlBuscar(novo){
     let J; try { J = await r.json(); } catch(e) { J = { erro: 'Resposta inválida do servidor (' + r.status + ').' }; }
     document.getElementById('ml-carr')?.remove();
     if (!r.ok || J.erro) { box.innerHTML = `<div class="aviso">${esc(J.erro || ('Erro ' + r.status))}</div>`; return; }
+    if (J.bloqueado) { ML.cat = J.catalogo || []; ML.qCat = v('ml-q'); return mlDesenharCatalogo(); }
     ML.itens = ML.itens.concat(J.itens); ML.offset = J.offset + 20; ML.temMais = J.tem_mais; ML.total = J.total_encontrado;
     mlDesenhar();
   } catch(e) { document.getElementById('ml-carr')?.remove(); box.innerHTML = '<div class="aviso">Não consegui buscar agora. Tente de novo.</div>'; }
@@ -3345,6 +3360,24 @@ function mlDesenhar(){
       <button class="btn btn-sm btn-brand" onclick="mlUsar(${k})">Usar este</button></div>`).join('')
     + (ML.temMais ? '<button class="btn" style="width:100%;margin-top:8px" onclick="mlBuscar(false)">Ver mais</button>' : '');
 }
+function mlDesenharCatalogo(){
+  const box = document.getElementById('ml-res'); if (!box) return;
+  box.innerHTML = `<div class="aviso" style="margin-bottom:10px">O Mercado Livre não libera anúncios nem preços para o VOI. Abaixo, os produtos do catálogo: use o nome e o part number, e veja os preços em <b>ofertas ↗</b>.
+      <div style="margin-top:6px"><a href="${esc(mlLinkSite(ML.qCat))}" target="_blank" rel="noopener">Ver todos os anúncios no site do Mercado Livre ↗</a></div></div>`
+    + (ML.cat.length ? ML.cat.map((x, k) => `<div class="ml-item">
+      ${x.foto ? `<img src="${esc(x.foto.replace('http://','https://'))}" alt="" loading="lazy">` : '<span class="ml-sem-foto"></span>'}
+      <div class="ml-info"><a href="${esc(x.link)}" target="_blank" rel="noopener">${esc(x.nome)}</a>
+        <div class="ml-tags">${x.part_numbers.length ? x.part_numbers.slice(0, 4).map(pn => `<span class="badge">${esc(pn)}</span>`).join('') : '<span class="small">sem part number no catálogo</span>'}${x.marca ? `<span class="small">${esc(x.marca)}</span>` : ''}</div>
+        <div class="ml-valor"><a href="${esc(x.link)}" target="_blank" rel="noopener">ofertas e preços ↗</a></div></div>
+      <button class="btn btn-sm btn-brand" onclick="mlUsarCatalogo(${k})">Usar nome e PN</button></div>`).join('') : '<div class="ml-vazio">Nada no catálogo. Tente outro nome ou o part number.</div>');
+}
+function mlUsarCatalogo(k){
+  const x = ML.cat[k], it = PL.d.itens[ML.i]; if (!x || !it) return;
+  it.peca = x.nome.toUpperCase().slice(0, 80);
+  if (x.part_numbers[0] && !it.pn.trim()) it.pn = x.part_numbers[0];
+  plRender(); plAgendarSalvar(); fecharBuscaML();
+  toast('Nome e part number preenchidos ✓ — veja o preço em “ofertas” e digite o valor');
+}
 function mlUsar(k){
   const x = ML.itens[k], d = PL.d, it = d.itens[ML.i];
   let f = d.forn.findIndex(f => /MERCADO\s*LIVRE/i.test(f.nome || ''));
@@ -3358,6 +3391,98 @@ function mlUsar(k){
   plRender(); plAgendarSalvar(); fecharBuscaML();
   toast('Preço do Mercado Livre colocado na planilha ✓ — confira a condição da peça');
 }
+// ─── AUTOCOMPLETAR PEÇA ⇄ PART NUMBER (catálogo do Mercado Livre) ──────────
+// Enquanto o cotador digita a peça (ou o part number), o VOI mostra os produtos do catálogo do ML.
+// Escolher um preenche o nome e o part number. O ML não libera preço nem anúncios para o VOI (403 desde 2025).
+let MLS = null;
+const mlNormPn = s => String(s || '').replace(/[\s.\-\/]/g, '').toUpperCase();
+const mlLinkSite = q => 'https://lista.mercadolivre.com.br/' + encodeURIComponent(String(q || '').trim().toLowerCase().replace(/\s+/g, '-'));
+function mlVeiculoCurto(){ return String(PL?.p?.veiculo || '').replace(/[^\wÀ-ú\s.]/g, ' ').trim().split(/\s+/).slice(0, 4).join(' '); }
+function mlSugerir(el){
+  const m = el.dataset.p.match(/^itens\.(\d+)\.(peca|pn)$/); if (!m) return;
+  const i = +m[1], campo = m[2], txt = el.value.trim();
+  clearTimeout(MLS?.t);
+  if (txt.length < 3) return mlFecharSug();
+  MLS = { ...(MLS || {}), el, i, campo, txt, t: setTimeout(() => mlBuscarSug(), 450) };
+}
+const ML_SUG_CACHE = {};
+async function mlPedirSug(q){
+  const k = q.toUpperCase();
+  if (ML_SUG_CACHE[k]) return ML_SUG_CACHE[k];
+  const { data: { session } } = await sb.auth.getSession();
+  const r = await fetch('/api/ml-buscar?' + new URLSearchParams({ sugerir:'1', q }), { headers: { Authorization: 'Bearer ' + (session ? session.access_token : '') } });
+  let J; try { J = await r.json(); } catch(e) { J = { erro: 'Resposta inválida (' + r.status + ')' }; }
+  if (!r.ok || J.erro) throw new Error(J.erro || ('Erro ' + r.status));
+  return (ML_SUG_CACHE[k] = J.produtos || []);
+}
+async function mlBuscarSug(){
+  if (!MLS || !document.body.contains(MLS.el)) return;
+  const { campo, txt } = MLS, veic = mlVeiculoCurto();
+  const qVeic = campo === 'peca' && veic && !normTxt(txt).includes(normTxt(veic.split(' ')[0])) ? `${txt} ${veic}` : txt;
+  const meu = MLS.pedido = Date.now();
+  mlDesenharSug(null, qVeic);
+  try {
+    let lista = await mlPedirSug(qVeic), q = qVeic;
+    if (!lista.length && qVeic !== txt) { lista = await mlPedirSug(txt); q = txt; }   // sem resultado com o veículo: tenta só a peça
+    if (!MLS || MLS.pedido !== meu) return;
+    MLS.lista = lista; MLS.q = q; MLS.sel = -1;
+    mlDesenharSug(lista, q);
+  } catch(e) {
+    if (MLS && MLS.pedido === meu) mlDesenharSug([], qVeic, e.message);
+  }
+}
+function mlDesenharSug(lista, q, erro){
+  if (!MLS || !document.body.contains(MLS.el)) return mlFecharSug();
+  let box = document.getElementById('ml-sug');
+  if (!box) { document.body.insertAdjacentHTML('beforeend', '<div class="ml-sug" id="ml-sug" onmousedown="event.preventDefault()"></div>'); box = document.getElementById('ml-sug'); }
+  const r = MLS.el.getBoundingClientRect(), larg = Math.max(380, r.width + 140);
+  box.style.left = Math.max(8, Math.min(r.left, innerWidth - larg - 8)) + 'px'; box.style.width = larg + 'px';
+  const abaixo = innerHeight - r.bottom > 300 || r.top < 300;
+  box.style.top = abaixo ? (r.bottom + 4) + 'px' : ''; box.style.bottom = abaixo ? '' : (innerHeight - r.top + 4) + 'px';
+  const rodape = `<div class="ml-sug-pe">Sem preço: o Mercado Livre não libera preços para o VOI · <a href="${esc(mlLinkSite(MLS.txt))}" target="_blank" rel="noopener">ver anúncios no site ↗</a></div>`;
+  if (lista === null) { box.innerHTML = `<div class="ml-sug-msg">Procurando no catálogo do Mercado Livre…</div>`; return; }
+  if (erro) { box.innerHTML = `<div class="ml-sug-msg">${esc(erro)}</div>` + rodape; return; }
+  if (!lista.length) { box.innerHTML = `<div class="ml-sug-msg">Nada no catálogo para “${esc(q)}”.</div>` + rodape; return; }
+  const alvo = mlNormPn(MLS.campo === 'pn' ? MLS.txt : '');
+  box.innerHTML = `<div class="ml-sug-cab">Catálogo do Mercado Livre · ${esc(q)}</div>` + lista.map((x, k) => `<div class="ml-sug-it ${k === MLS.sel ? 'on' : ''}" onclick="mlEscolherSug(${k})">
+      ${x.foto ? `<img src="${esc(x.foto.replace('http://', 'https://'))}" alt="" loading="lazy">` : '<span class="ml-sem-foto"></span>'}
+      <div class="ml-sug-txt"><b>${esc(x.nome)}</b>
+        <div class="ml-sug-pns">${x.part_numbers.length ? x.part_numbers.slice(0, 4).map(pn => `<button class="ml-pn ${alvo && mlNormPn(pn).includes(alvo) ? 'bate' : ''}" title="Usar este part number" onclick="event.stopPropagation();mlEscolherSug(${k}, this.dataset.pn)" data-pn="${esc(pn)}">${esc(pn)}</button>`).join('') : '<span class="small">sem part number no catálogo</span>'}${x.marca ? `<span class="small">· ${esc(x.marca)}</span>` : ''}</div></div>
+      <a class="ml-sug-of" href="${esc(x.link)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Ver as ofertas deste produto no Mercado Livre">ofertas ↗</a></div>`).join('') + rodape;
+}
+function mlEscolherSug(k, pnEscolhido){
+  if (!MLS || !PL) return;
+  const x = MLS.lista[k], it = PL.d.itens[MLS.i]; if (!x || !it) return;
+  const avisos = [];
+  const pnTxt = mlNormPn(MLS.txt);
+  const pn = pnEscolhido || x.part_numbers[0] || '';
+  if (MLS.campo === 'peca') {
+    it.peca = x.nome.toUpperCase().slice(0, 80);
+    if (pn && (!it.pn.trim() || pnEscolhido)) it.pn = pn;
+    else if (pn && mlNormPn(it.pn) !== mlNormPn(pn) && !x.part_numbers.some(p => mlNormPn(p) === mlNormPn(it.pn))) avisos.push(`mantive o part number ${it.pn} (o do catálogo é ${pn})`);
+  } else {
+    const bate = x.part_numbers.find(p => mlNormPn(p) === pnTxt) || x.part_numbers.find(p => mlNormPn(p).includes(pnTxt));
+    if (pnEscolhido || bate) it.pn = pnEscolhido || bate;
+    else avisos.push(x.part_numbers.length ? `esse produto não tem o part number ${MLS.txt} (tem ${x.part_numbers.slice(0, 3).join(', ')}) — mantive o que você digitou` : 'esse produto não informa part number — mantive o que você digitou');
+    if (!it.peca.trim()) it.peca = x.nome.toUpperCase().slice(0, 80);
+    else if (normTxt(it.peca) !== normTxt(x.nome)) avisos.push('mantive o nome da peça que já estava escrito');
+  }
+  const campo = MLS.campo, i = MLS.i;
+  mlFecharSug(); plRender(); plAgendarSalvar();
+  const prox = document.querySelector(`[data-p="itens.${i}.${campo === 'peca' ? 'qtd' : 'qtd'}"]`); prox?.focus();
+  toast(avisos.length ? '⚠ Preenchido, mas ' + avisos.join('; ') + '.' : 'Peça e part number preenchidos ✓ — confira se é a peça certa');
+}
+function mlFecharSug(){ clearTimeout(MLS?.t); document.getElementById('ml-sug')?.remove(); if (MLS) { MLS.pedido = 0; MLS.lista = null; } }
+document.addEventListener('focusout', e => { if (e.target?.dataset?.p && /^itens\.\d+\.(peca|pn)$/.test(e.target.dataset.p)) setTimeout(() => { if (!document.activeElement?.closest?.('#ml-sug') && document.activeElement !== MLS?.el) mlFecharSug(); }, 150); });
+document.addEventListener('scroll', e => { if (document.getElementById('ml-sug') && !e.target?.closest?.('#ml-sug')) mlFecharSug(); }, true);
+document.addEventListener('keydown', e => {
+  const box = document.getElementById('ml-sug'); if (!box || !MLS || e.target !== MLS.el) return;
+  const n = (MLS.lista || []).length;
+  if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); return mlFecharSug(); }   // não fecha a planilha junto
+  if (!n) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); MLS.sel = (MLS.sel + (e.key === 'ArrowDown' ? 1 : n - 1 + (MLS.sel < 0 ? 1 : 0))) % n; mlDesenharSug(MLS.lista, MLS.q); box.querySelector('.ml-sug-it.on')?.scrollIntoView({ block:'nearest' }); }
+  else if (e.key === 'Enter' && MLS.sel >= 0) { e.preventDefault(); mlEscolherSug(MLS.sel); }
+}, true);
 function plNomeForn(k, v){ const th = document.getElementById(`pl-fh-${k}`); if (th) th.textContent = v || `Fornecedor ${k + 1}`; }
 function plSet(el){
   if (!PL || !PL.pode) return;
@@ -3369,6 +3494,7 @@ function plSet(el){
   plCalcular(); plAgendarSalvar();
   const mk = el.dataset.p.match(/^itens\.(\d+)\.f\.(\d+)\.l$/);
   if (mk && /mercadoli[vb]re|MLB-?\d{6,}/i.test(el.value)) { clearTimeout(PL.mlT); PL.mlT = setTimeout(() => mlLerLink(+mk[1], +mk[2], el.value), 700); }
+  if (/^itens\.\d+\.(peca|pn)$/.test(el.dataset.p)) mlSugerir(el);
 }
 // Link do Mercado Livre colado na planilha → o VOI lê o anúncio e preenche preço, frete, condição,
 // e a peça e o part number quando estiverem vazios. Se o part number não bater, avisa.
@@ -3390,6 +3516,11 @@ async function mlLerLink(i, k, url){
     if (!pnPl && J.part_numbers?.length) it.pn = J.part_numbers[0];
     else if (pnPl && pnsMl.length && !pnsMl.includes(pnPl)) avisos.push(`part number do anúncio (${J.part_numbers.join(', ')}) é diferente do da planilha (${it.pn})`);
     else if (pnPl && !pnsMl.length) avisos.push('o anúncio não informa part number');
+    if (J.so_catalogo) {   // o ML não libera o preço: só nome e part number
+      if (!(PL.d.forn[k].nome || '').trim()) PL.d.forn[k].nome = 'MERCADO LIVRE';
+      plRender(); plAgendarSalvar();
+      return toast((avisos.length ? '⚠ ' + avisos.join('; ') + '. ' : '') + 'Link do catálogo: preenchi peça e part number. O Mercado Livre não libera o preço — digite o valor.');
+    }
     const cond = { nova:'NOVO GENÉRICO', usada:'USADO', recondicionada:'RECONDICIONADO', recuperada:'RECUPERADO' }[J.condicao];
     it.f[k] = { ...f, v: fmt(J.preco), fr: J.frete != null ? fmt(J.frete) : (J.frete_gratis ? '0,00' : f.fr), c: cond || f.c, l: J.link || url };
     if (!J.disponivel) avisos.push('o anúncio não está ativo');
